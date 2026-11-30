@@ -1,0 +1,270 @@
+import { create } from 'zustand';
+import {
+  CreateCellCommand,
+  FlattenCache,
+  SetTopCellCommand,
+  UndoStack,
+  createDefaultLibrary,
+  createEmptyCell,
+  DEFAULT_TECH,
+  type Command,
+  type Library,
+  type TechFile,
+} from '../core';
+
+export type StudioTab =
+  'layout' | 'schematic' | 'simulate' | 'physics' | 'rtl2gds' | 'docs' | 'about';
+export type PhysicsSubTab = 'mosfet' | 'bands' | 'stack';
+export type ThemeMode = 'dark' | 'light';
+export type CoordUnit = 'um' | 'lambda';
+
+export interface DesignStore {
+  library: Library;
+  tech: TechFile;
+  activeCellName: string;
+  activeTab: StudioTab;
+  physicsSubTab: PhysicsSubTab;
+  theme: ThemeMode;
+  coordUnit: CoordUnit;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
+  lastError: string | null;
+  simulatorNetlist: string;
+
+  setActiveTab: (tab: StudioTab) => void;
+  setPhysicsSubTab: (subTab: PhysicsSubTab) => void;
+  setSimulatorNetlist: (netlist: string) => void;
+  setActiveCell: (cellName: string) => void;
+  toggleTheme: () => void;
+  setCoordUnit: (unit: CoordUnit) => void;
+  clearError: () => void;
+  toggleLayerVisible: (layerId: keyof TechFile['layers']) => void;
+  toggleLayerSelectable: (layerId: keyof TechFile['layers']) => void;
+  setTechRules: (rules: TechFile['rules']) => void;
+
+  executeCommand: (cmd: Command) => void;
+  beginTransaction: (label: string) => void;
+  commitTransaction: () => void;
+  rollbackTransaction: () => void;
+  undo: () => void;
+  redo: () => void;
+
+  createCell: (name: string) => void;
+  setTopCell: (name: string) => void;
+  loadLibrary: (library: Library) => void;
+  resetToDefaultLibrary: () => void;
+}
+
+const undoStack = new UndoStack();
+export const sharedFlattenCache = new FlattenCache();
+
+function syncHistoryFlags(): Pick<DesignStore, 'canUndo' | 'canRedo' | 'undoLabel' | 'redoLabel'> {
+  const uLabels = undoStack.undoLabels;
+  const rLabels = undoStack.redoLabels;
+  return {
+    canUndo: undoStack.canUndo,
+    canRedo: undoStack.canRedo,
+    undoLabel: uLabels[uLabels.length - 1] ?? null,
+    redoLabel: rLabels[rLabels.length - 1] ?? null,
+  };
+}
+
+const initialLibrary = createDefaultLibrary();
+
+export const useDesignStore = create<DesignStore>((set, get) => ({
+  library: initialLibrary,
+  tech: DEFAULT_TECH,
+  activeCellName: initialLibrary.topCellName,
+  activeTab: 'layout',
+  physicsSubTab: 'mosfet',
+  theme: 'dark',
+  coordUnit: 'um',
+  ...syncHistoryFlags(),
+  lastError: null,
+  simulatorNetlist: '',
+
+  setActiveTab: (tab) => {
+    set({ activeTab: tab });
+  },
+
+  setPhysicsSubTab: (physicsSubTab) => {
+    set({ physicsSubTab });
+  },
+
+  setSimulatorNetlist: (netlist) => {
+    set({ simulatorNetlist: netlist });
+  },
+
+  setActiveCell: (cellName) => {
+    const { library } = get();
+    if (!library.cells[cellName]) {
+      set({ lastError: `Cell "${cellName}" does not exist` });
+      return;
+    }
+    set({ activeCellName: cellName, lastError: null });
+  },
+
+  toggleTheme: () => {
+    set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' }));
+  },
+
+  setCoordUnit: (unit) => {
+    set({ coordUnit: unit });
+  },
+
+  clearError: () => {
+    set({ lastError: null });
+  },
+
+  toggleLayerVisible: (layerId) => {
+    set((state) => ({
+      tech: {
+        ...state.tech,
+        layers: {
+          ...state.tech.layers,
+          [layerId]: {
+            ...state.tech.layers[layerId],
+            visible: !state.tech.layers[layerId].visible,
+          },
+        },
+      },
+    }));
+  },
+
+  toggleLayerSelectable: (layerId) => {
+    set((state) => ({
+      tech: {
+        ...state.tech,
+        layers: {
+          ...state.tech.layers,
+          [layerId]: {
+            ...state.tech.layers[layerId],
+            selectable: !state.tech.layers[layerId].selectable,
+          },
+        },
+      },
+    }));
+  },
+
+  setTechRules: (rules) => {
+    set((state) => ({
+      tech: {
+        ...state.tech,
+        rules,
+      },
+    }));
+  },
+
+  executeCommand: (cmd) => {
+    try {
+      const nextLibrary = undoStack.execute(cmd, get().library);
+      set({
+        library: nextLibrary,
+        ...syncHistoryFlags(),
+        lastError: null,
+      });
+    } catch (err) {
+      set({ lastError: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  beginTransaction: (label) => {
+    try {
+      undoStack.beginTransaction(label);
+    } catch (err) {
+      set({ lastError: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  commitTransaction: () => {
+    try {
+      undoStack.commitTransaction();
+      set({ ...syncHistoryFlags(), lastError: null });
+    } catch (err) {
+      set({ lastError: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  rollbackTransaction: () => {
+    try {
+      const nextLibrary = undoStack.rollbackTransaction(get().library);
+      set({
+        library: nextLibrary,
+        ...syncHistoryFlags(),
+        lastError: null,
+      });
+    } catch (err) {
+      set({ lastError: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  undo: () => {
+    try {
+      const result = undoStack.undo(get().library);
+      if (!result) return;
+      const nextActive = result.library.cells[get().activeCellName]
+        ? get().activeCellName
+        : result.library.topCellName;
+      set({
+        library: result.library,
+        activeCellName: nextActive,
+        ...syncHistoryFlags(),
+        lastError: null,
+      });
+    } catch (err) {
+      set({ lastError: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  redo: () => {
+    try {
+      const result = undoStack.redo(get().library);
+      if (!result) return;
+      const nextActive = result.library.cells[get().activeCellName]
+        ? get().activeCellName
+        : result.library.topCellName;
+      set({
+        library: result.library,
+        activeCellName: nextActive,
+        ...syncHistoryFlags(),
+        lastError: null,
+      });
+    } catch (err) {
+      set({ lastError: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  createCell: (name) => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      set({ lastError: 'Cell name cannot be empty' });
+      return;
+    }
+    get().executeCommand(new CreateCellCommand(createEmptyCell(trimmed)));
+    if (!get().lastError) {
+      set({ activeCellName: trimmed });
+    }
+  },
+
+  setTopCell: (name) => {
+    get().executeCommand(new SetTopCellCommand(name));
+  },
+
+  loadLibrary: (library) => {
+    undoStack.clear();
+    sharedFlattenCache.clear();
+    set({
+      library,
+      activeCellName: library.topCellName,
+      ...syncHistoryFlags(),
+      lastError: null,
+    });
+  },
+
+  resetToDefaultLibrary: () => {
+    const fresh = createDefaultLibrary();
+    get().loadLibrary(fresh);
+  },
+}));
