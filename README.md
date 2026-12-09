@@ -59,4 +59,4 @@ Included [vercel.json](./vercel.json) configures Vite static builds (`npm run bu
 - Multi-voltage / multi-corner SPICE sweep support & ngspice-WASM optional adapter drop-in
 - Multi-layer Over-The-Cell detailed routing (metal3+) & foundry-style LEF/DEF import
 - Interactive schematic symbol generator for multi-bit bus pins
-- Built-in DRC rule presets for additional educational nodes (e.g., 130nm / 45nm-style scaling studies)
+- Built-in DRC rule presets for additional educational nodes (e.g., 130nm / 45nm-style scaling studies) vlsi
