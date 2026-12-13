@@ -1,5 +1,6 @@
-# VLSI Studio
 
+# VLSI Studio
+# Digital Electronics 
 A free, browser-based educational IC design environment requiring no login and no installation.
 
 > **Educational Notice:** VLSI Studio uses a generic 180nm-style educational CMOS process (`1 DBU = 1 nm`, `λ = 90 nm`). It is **not** a foundry PDK or commercial signoff tool.
