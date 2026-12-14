@@ -46,7 +46,7 @@ export const useRtl2GdsStore = create<Rtl2GdsStore>((set) => ({
   topModule: '',
   backendUrl: '',
   autoSyncViews: true,
-  liveAutoRun: false,
+  liveAutoRun: true,
   stages: { synth: 'idle', pnr: 'idle', drc: 'idle' },
   synthRes: null,
   pnrRes: null,

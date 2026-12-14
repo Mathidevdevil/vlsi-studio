@@ -5,7 +5,10 @@
 
 import { runYosys } from '@yowasp/yosys';
 import { bitToNet, mapYosysCell } from './cellMapper';
+import { extractVerilogModuleNames } from './tsSynth';
 import type { GateInstance, StdCellType, SynthPort, SynthesizedNetlist } from './types';
+
+export { extractVerilogModuleNames };
 
 interface YosysJsonPort {
   direction: 'input' | 'output' | 'inout';
@@ -24,13 +27,6 @@ interface YosysJsonModule {
 
 interface YosysJsonOutput {
   modules?: Record<string, YosysJsonModule>;
-}
-
-export function extractVerilogModuleNames(code: string): string[] {
-  const cleaned = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  return Array.from(cleaned.matchAll(/\bmodule\s+([a-zA-Z_][a-zA-Z0-9_$]*)/g))
-    .map((m) => m[1])
-    .filter((n): n is string => Boolean(n));
 }
 
 export function mapYosysJsonToNetlist(
@@ -129,8 +125,7 @@ export async function synthesizeVerilogWithYosys(
   const script = [
     'read_verilog -sv design.v;',
     topCmd,
-    'proc; flatten; opt; memory; techmap;',
-    'async2sync;',
+    'proc; flatten; opt; memory; async2sync; techmap;',
     'dfflegalize -cell $_DFF_P_ x;',
     'abc -g NAND,NOR; opt_clean;',
     'write_json out.json',

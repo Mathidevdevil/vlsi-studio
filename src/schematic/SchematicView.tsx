@@ -65,6 +65,19 @@ export function SchematicView() {
       if (e.key === 'Escape') {
         setWireStart(null);
         setTool('select');
+      } else if (e.key.toLowerCase() === 'r' && sheet && selectedIds.length > 0) {
+        e.preventDefault();
+        for (const id of selectedIds) {
+          const inst = sheet.instances.find((i) => i.id === id);
+          if (inst) {
+            executeCommand(
+              new UpdateSchInstanceCmd(sheet.name, {
+                ...inst,
+                rotation: ((inst.rotation + 90) % 360) as 0 | 90 | 180 | 270,
+              }),
+            );
+          }
+        }
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && sheet && selectedIds.length > 0) {
         e.preventDefault();
         executeCommand(new DeleteSchItemsCmd(sheet.name, new Set(selectedIds)));

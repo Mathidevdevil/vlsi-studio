@@ -74,6 +74,19 @@ function collectNets(devices: readonly MosfetDevice[], ports: readonly string[])
   return Array.from(set).sort();
 }
 
+function hashColorToken(text: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= code + i;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `C:${h1.toString(16)}_${h2.toString(16)}`;
+}
+
 function computeNetColors(
   nets: readonly string[],
   devices: readonly MosfetDevice[],
@@ -93,7 +106,7 @@ function computeNetColors(
       const cg = colors.get(d.gateNet) ?? 'I';
       const cs = colors.get(d.sourceNet) ?? 'I';
       const cd = colors.get(d.drainNet) ?? 'I';
-      adj.get(d.gateNet)?.push(`${d.type}:G:${[cs, cd].sort().join(',')}`);
+      adj.get(d.gateNet)?.push(`${d.type}:G:${cs <= cd ? `${cs},${cd}` : `${cd},${cs}`}`);
       adj.get(d.sourceNet)?.push(`${d.type}:SD:${cg}:${cd}`);
       adj.get(d.drainNet)?.push(`${d.type}:SD:${cg}:${cs}`);
     }
@@ -104,7 +117,7 @@ function computeNetColors(
         next.set(n, cur);
       } else {
         const sig = (adj.get(n) ?? []).sort().join('|');
-        next.set(n, `${cur}[${sig}]`);
+        next.set(n, hashColorToken(`${cur}[${sig}]`));
       }
     }
     colors = next;
@@ -192,8 +205,12 @@ export function runLvsComparison(
     return true;
   }
 
+  let searchSteps = 0;
+  const MAX_SEARCH_STEPS = 4000;
+
   function backtrackMatch(idx: number): boolean {
     if (idx >= sortedLay.length) return true;
+    if (++searchSteps > MAX_SEARCH_STEPS) return false;
     const ld = sortedLay[idx];
     if (!ld) return true;
     const lSig = deviceSignature(ld, layColors);
@@ -203,6 +220,7 @@ export function runLvsComparison(
     );
 
     for (const sd of candidates) {
+      if (searchSteps > MAX_SEARCH_STEPS) return false;
       // Try both direct (S->S, D->D) and swapped (S->D, D->S)
       const orientations: Array<[string, string]> = [
         [sd.sourceNet, sd.drainNet],

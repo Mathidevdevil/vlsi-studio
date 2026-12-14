@@ -2,7 +2,7 @@
  * Canvas 2D overlay helpers: guides, rulers, active draw previews, and edge coordinate bars.
  */
 
-import type { Library, Point, Rect, TechFile, Transform } from '../core';
+import type { Cell, Library, Point, Rect, TechFile, Transform } from '../core';
 import type { LayerId } from '../core/layers';
 import { getInstanceWorldBBox, type SnapGuide } from './operations';
 import { computeAdaptiveGridStep, worldToScreen, type ScreenSize, type Viewport } from './viewport';
@@ -82,9 +82,11 @@ export function drawRulers(
     ctx.moveTo(p1.x, p1.y);
     ctx.lineTo(p2.x, p2.y);
     ctx.stroke();
-    const dist = Math.round(Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y));
+    const dx = Math.abs(r.b.x - r.a.x);
+    const dy = Math.abs(r.b.y - r.a.y);
+    const dist = Math.round(Math.hypot(dx, dy));
     ctx.fillText(
-      `d=${formatMeasure(dist, unit, lambdaNm)}`,
+      `d=${formatMeasure(dist, unit, lambdaNm)} (Δx=${formatMeasure(dx, unit, lambdaNm)}, Δy=${formatMeasure(dy, unit, lambdaNm)})`,
       (p1.x + p2.x) / 2 + 6,
       (p1.y + p2.y) / 2 - 6,
     );
@@ -120,6 +122,14 @@ export function drawPreview(
     ctx.fillRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
     ctx.globalAlpha = 1;
     ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+    const wDbu = Math.abs(preview.rect.x2 - preview.rect.x1);
+    const hDbu = Math.abs(preview.rect.y2 - preview.rect.y1);
+    const dimLabel = `${(wDbu / tech.lambdaNm).toFixed(1)}λ × ${(hDbu / tech.lambdaNm).toFixed(1)}λ (${(wDbu / 1000).toFixed(2)}×${(hDbu / 1000).toFixed(2)}µm)`;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(p2.x + 6, p2.y + 6, Math.max(120, dimLabel.length * 6.5), 18);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.fillText(dimLabel, p2.x + 10, p2.y + 18);
   } else if (
     (preview.kind === 'polygon' || preview.kind === 'path') &&
     preview.points &&
@@ -189,6 +199,126 @@ export function drawEdgeRulerBars(
     const sy = worldToScreen(vp, size, 0, y).y;
     if (sy < 28 || sy > size.height - 10) continue;
     ctx.fillText(formatMeasure(y, unit, lambdaNm), 3, sy + 3);
+  }
+  ctx.restore();
+}
+
+export function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  vp: Viewport,
+  size: ScreenSize,
+  bounds: Rect,
+  baseGridDbu: number,
+  isDark: boolean,
+  minorColor?: string,
+  majorColor?: string,
+): void {
+  const { minorDbu, majorDbu } = computeAdaptiveGridStep(vp.scale, baseGridDbu);
+  const startX = Math.floor(bounds.x1 / minorDbu) * minorDbu;
+  const startY = Math.floor(bounds.y1 / minorDbu) * minorDbu;
+  const minor = minorColor ?? (isDark ? '#141923' : 'rgba(100, 116, 139, 0.10)');
+  const major = majorColor ?? (isDark ? '#1F2736' : 'rgba(100, 116, 139, 0.24)');
+  const axisColor = isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.35)';
+  ctx.save();
+  ctx.lineWidth = 1;
+  for (let x = startX; x <= bounds.x2; x += minorDbu) {
+    const sx = worldToScreen(vp, size, x, 0).x;
+    const isMajor = x % majorDbu === 0;
+    ctx.strokeStyle = x === 0 ? axisColor : isMajor ? major : minor;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(sx) + 0.5, 0);
+    ctx.lineTo(Math.round(sx) + 0.5, size.height);
+    ctx.stroke();
+  }
+  for (let y = startY; y <= bounds.y2; y += minorDbu) {
+    const sy = worldToScreen(vp, size, 0, y).y;
+    const isMajor = y % majorDbu === 0;
+    ctx.strokeStyle = y === 0 ? axisColor : isMajor ? major : minor;
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(sy) + 0.5);
+    ctx.lineTo(size.width, Math.round(sy) + 0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawCursorCrosshair(
+  ctx: CanvasRenderingContext2D,
+  vp: Viewport,
+  size: ScreenSize,
+  cursorWorld: Point,
+  isDark: boolean,
+): void {
+  const sp = worldToScreen(vp, size, cursorWorld.x, cursorWorld.y);
+  if (sp.x < 0 || sp.x > size.width || sp.y < 0 || sp.y > size.height) return;
+  const hx = Math.round(sp.x) + 0.5;
+  const hy = Math.round(sp.y) + 0.5;
+  ctx.save();
+  ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.32)' : 'rgba(2, 132, 199, 0.38)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, hy);
+  ctx.lineTo(size.width, hy);
+  ctx.moveTo(hx, 0);
+  ctx.lineTo(hx, size.height);
+  ctx.stroke();
+
+  // Crisp center snap dot aligned exactly at (lambdaX, lambdaY)
+  ctx.fillStyle = isDark ? '#38BDF8' : '#0284C7';
+  ctx.beginPath();
+  ctx.arc(sp.x, sp.y, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+export function drawInstancesAndPorts(
+  ctx: CanvasRenderingContext2D,
+  cell: Cell,
+  library: Library,
+  vp: Viewport,
+  size: ScreenSize,
+  isDark: boolean,
+  showPinLabels: boolean,
+  showNetNames: boolean,
+): void {
+  ctx.save();
+  ctx.font = '11px ui-monospace, monospace';
+  for (const inst of cell.instances) {
+    const bbox = getInstanceWorldBBox(inst, library);
+    if (!bbox) continue;
+    const p1 = worldToScreen(vp, size, bbox.x1, bbox.y2);
+    const p2 = worldToScreen(vp, size, bbox.x2, bbox.y1);
+    ctx.strokeStyle = isDark ? 'rgba(226, 232, 240, 0.45)' : 'rgba(30, 41, 59, 0.45)';
+    ctx.setLineDash([4, 4]);
+    ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+    ctx.setLineDash([]);
+    ctx.fillStyle = isDark ? '#cbd5e1' : '#334155';
+    ctx.fillText(`${inst.id} (${inst.cellName})`, p1.x + 4, p1.y + 13);
+  }
+  if (showPinLabels) {
+    for (const port of cell.ports) {
+      const p1 = worldToScreen(vp, size, port.rect.x1, port.rect.y2);
+      const p2 = worldToScreen(vp, size, port.rect.x2, port.rect.y1);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(port.name, p1.x + 3, (p1.y + p2.y) / 2 + 4);
+    }
+    for (const lbl of cell.labels) {
+      const sp = worldToScreen(vp, size, lbl.position.x, lbl.position.y);
+      ctx.fillStyle = isDark ? '#fef08a' : '#854d0e';
+      ctx.fillText(lbl.text, sp.x + 4, sp.y - 4);
+    }
+  }
+  if (showNetNames) {
+    ctx.fillStyle = isDark ? 'rgba(125, 211, 252, 0.85)' : 'rgba(3, 105, 161, 0.85)';
+    ctx.font = '10px ui-monospace, monospace';
+    for (const s of cell.shapes) {
+      if (!s.netName || s.kind !== 'rect') continue;
+      const sp = worldToScreen(vp, size, (s.rect.x1 + s.rect.x2) / 2, (s.rect.y1 + s.rect.y2) / 2);
+      ctx.fillText(s.netName, sp.x + 2, sp.y - 2);
+    }
   }
   ctx.restore();
 }

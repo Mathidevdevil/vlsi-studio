@@ -60,12 +60,14 @@ export function LayoutEditorView() {
   const cursorWorld = useLayoutStore((s) => s.cursorWorld);
   const hierarchyStack = useLayoutStore((s) => s.hierarchyStack);
   const viewport = useLayoutStore((s) => s.viewport);
+  const showInputDebug = useLayoutStore((s) => s.showInputDebug);
   const setTool = useLayoutStore((s) => s.setTool);
   const setPathWidthDbu = useLayoutStore((s) => s.setPathWidthDbu);
   const setViewport = useLayoutStore((s) => s.setViewport);
   const popHierarchyTo = useLayoutStore((s) => s.popHierarchyTo);
   const clearRulers = useLayoutStore((s) => s.clearRulers);
   const setShowShortcutsModal = useLayoutStore((s) => s.setShowShortcutsModal);
+  const toggleInputDebug = useLayoutStore((s) => s.toggleInputDebug);
 
   const [recoveryInfo, setRecoveryInfo] = useState<{
     savedAt: number;
@@ -94,29 +96,26 @@ export function LayoutEditorView() {
 
   const handleFit = () => {
     const bbox = getCellBoundingBox(library, activeCellName, sharedFlattenCache);
-    setViewport(fitBoundsViewport(bbox, { width: 800, height: 550 }));
+    setViewport(fitBoundsViewport(bbox, useLayoutStore.getState().canvasSize));
+  };
+
+  const downloadBlob = (content: BlobPart, filename: string, mime: string) => {
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleExportJson = () => {
-    const blob = new Blob([serializeLibrary(library)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${library.name}.vlsi.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(serializeLibrary(library), `${library.name}.vlsi.json`, 'application/json');
   };
 
   const handleExportMag = () => {
     const cell = library.cells[activeCellName];
     if (!cell) return;
-    const blob = new Blob([exportCellToMag(cell)], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${cell.name}.mag`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(exportCellToMag(cell), `${cell.name}.mag`, 'text/plain');
     setStatusMsg(`Exported ${cell.name}.mag`);
   };
 
@@ -124,13 +123,7 @@ export function LayoutEditorView() {
     const bytes = exportLibraryToGdsii(library, tech);
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
-    const blob = new Blob([copy.buffer], { type: 'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${library.name}.gds`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(copy.buffer, `${library.name}.gds`, 'application/octet-stream');
     setStatusMsg(`Exported ${library.name}.gds`);
   };
 
@@ -366,6 +359,18 @@ export function LayoutEditorView() {
             {formatDbu(cursorWorld.y, coordUnit, tech)}
           </span>
           <span>Zoom: {Math.round(viewport.scale * 1000)}%</span>
+          <button
+            type="button"
+            onClick={toggleInputDebug}
+            aria-pressed={showInputDebug}
+            className={`rounded border px-1.5 py-0.5 text-[10px] ${
+              showInputDebug
+                ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
+                : 'border-slate-300 hover:bg-slate-200 dark:border-slate-700 dark:hover:bg-slate-800'
+            }`}
+          >
+            Input debug
+          </button>
         </div>
       </div>
 

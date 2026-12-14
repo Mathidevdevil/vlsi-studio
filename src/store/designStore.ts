@@ -4,28 +4,32 @@ import {
   FlattenCache,
   SetTopCellCommand,
   UndoStack,
-  createBlankStartupLibrary,
-  createDefaultLibrary,
   createEmptyCell,
-  DEFAULT_TECH,
   type Command,
   type Library,
   type TechFile,
 } from '../core';
+import { DEFAULT_PDK_ID, getPdkById, pdkToTechFile } from '../data/pdks';
+import { buildTemplateWorkspace } from '../data/templates';
+import { getStudioTheme, loadSavedThemeId, saveThemeId, type StudioThemeId } from '../data/themes';
 
 export type StudioTab =
-  'layout' | 'schematic' | 'simulate' | 'physics' | 'rtl2gds' | 'docs' | 'about';
+  'layout' | 'schematic' | 'rtl2gds' | 'simulate' | 'physics' | 'docs' | 'about';
 export type PhysicsSubTab = 'mosfet' | 'bands' | 'stack';
 export type ThemeMode = 'dark' | 'light';
 export type CoordUnit = 'um' | 'lambda';
 
 export interface DesignStore {
+  pdkId: string;
   library: Library;
   tech: TechFile;
   activeCellName: string;
   activeTab: StudioTab;
   physicsSubTab: PhysicsSubTab;
+  studioTheme: StudioThemeId;
   theme: ThemeMode;
+  zenMode: boolean;
+  selectedTemplateId: string;
   coordUnit: CoordUnit;
   canUndo: boolean;
   canRedo: boolean;
@@ -38,7 +42,12 @@ export interface DesignStore {
   setPhysicsSubTab: (subTab: PhysicsSubTab) => void;
   setSimulatorNetlist: (netlist: string) => void;
   setActiveCell: (cellName: string) => void;
+  setStudioTheme: (id: StudioThemeId) => void;
   toggleTheme: () => void;
+  setZenMode: (val: boolean) => void;
+  toggleZenMode: () => void;
+  setPdk: (pdkId: string) => void;
+  setSelectedTemplateId: (templateId: string) => void;
   setCoordUnit: (unit: CoordUnit) => void;
   clearError: () => void;
   toggleLayerVisible: (layerId: keyof TechFile['layers']) => void;
@@ -72,16 +81,22 @@ function syncHistoryFlags(): Pick<DesignStore, 'canUndo' | 'canRedo' | 'undoLabe
   };
 }
 
-const initialLibrary = createBlankStartupLibrary();
+const defaultPdk = getPdkById(DEFAULT_PDK_ID);
+const initialWorkspace = buildTemplateWorkspace('blank', defaultPdk);
+const initialThemeId = loadSavedThemeId();
 
 export const useDesignStore = create<DesignStore>((set, get) => ({
-  library: initialLibrary,
-  tech: DEFAULT_TECH,
-  activeCellName: initialLibrary.topCellName,
-  activeTab: 'rtl2gds',
+  pdkId: defaultPdk.id,
+  library: initialWorkspace.library,
+  tech: pdkToTechFile(defaultPdk),
+  activeCellName: initialWorkspace.library.topCellName,
+  activeTab: 'layout',
   physicsSubTab: 'mosfet',
-  theme: 'dark',
-  coordUnit: 'um',
+  studioTheme: initialThemeId,
+  theme: getStudioTheme(initialThemeId).isLight ? 'light' : 'dark',
+  zenMode: false,
+  selectedTemplateId: 'blank',
+  coordUnit: 'lambda',
   ...syncHistoryFlags(),
   lastError: null,
   simulatorNetlist: '',
@@ -107,8 +122,39 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
     set({ activeCellName: cellName, lastError: null });
   },
 
+  setStudioTheme: (studioTheme) => {
+    saveThemeId(studioTheme);
+    const spec = getStudioTheme(studioTheme);
+    set({ studioTheme, theme: spec.isLight ? 'light' : 'dark' });
+  },
+
   toggleTheme: () => {
-    set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' }));
+    const cur = get().studioTheme;
+    const next: StudioThemeId = cur === 'paper-light' ? 'dark-silicon' : 'paper-light';
+    get().setStudioTheme(next);
+  },
+
+  setZenMode: (zenMode) => {
+    set({ zenMode });
+  },
+
+  toggleZenMode: () => {
+    set((s) => ({ zenMode: !s.zenMode }));
+  },
+
+  setPdk: (pdkId) => {
+    const pdk = getPdkById(pdkId);
+    const nextTech = pdkToTechFile(pdk);
+    sharedFlattenCache.clear();
+    set((s) => ({
+      pdkId: pdk.id,
+      tech: nextTech,
+      library: { ...s.library, techName: nextTech.name },
+    }));
+  },
+
+  setSelectedTemplateId: (selectedTemplateId) => {
+    set({ selectedTemplateId });
   },
 
   setCoordUnit: (unit) => {
@@ -120,52 +166,45 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
   },
 
   toggleLayerVisible: (layerId) => {
-    set((state) => ({
-      tech: {
-        ...state.tech,
-        layers: {
-          ...state.tech.layers,
-          [layerId]: {
-            ...state.tech.layers[layerId],
-            visible: !state.tech.layers[layerId].visible,
+    set((state) => {
+      const cur = state.tech.layers[layerId];
+      return {
+        tech: {
+          ...state.tech,
+          layers: {
+            ...state.tech.layers,
+            [layerId]: { ...cur, visible: !cur.visible },
           },
         },
-      },
-    }));
+      };
+    });
   },
 
   toggleLayerSelectable: (layerId) => {
-    set((state) => ({
-      tech: {
-        ...state.tech,
-        layers: {
-          ...state.tech.layers,
-          [layerId]: {
-            ...state.tech.layers[layerId],
-            selectable: !state.tech.layers[layerId].selectable,
+    set((state) => {
+      const cur = state.tech.layers[layerId];
+      return {
+        tech: {
+          ...state.tech,
+          layers: {
+            ...state.tech.layers,
+            [layerId]: { ...cur, selectable: !cur.selectable },
           },
         },
-      },
-    }));
+      };
+    });
   },
 
   setTechRules: (rules) => {
     set((state) => ({
-      tech: {
-        ...state.tech,
-        rules,
-      },
+      tech: { ...state.tech, rules },
     }));
   },
 
   executeCommand: (cmd) => {
     try {
       const nextLibrary = undoStack.execute(cmd, get().library);
-      set({
-        library: nextLibrary,
-        ...syncHistoryFlags(),
-        lastError: null,
-      });
+      set({ library: nextLibrary, ...syncHistoryFlags(), lastError: null });
     } catch (err) {
       set({ lastError: err instanceof Error ? err.message : String(err) });
     }
@@ -191,11 +230,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
   rollbackTransaction: () => {
     try {
       const nextLibrary = undoStack.rollbackTransaction(get().library);
-      set({
-        library: nextLibrary,
-        ...syncHistoryFlags(),
-        lastError: null,
-      });
+      set({ library: nextLibrary, ...syncHistoryFlags(), lastError: null });
     } catch (err) {
       set({ lastError: err instanceof Error ? err.message : String(err) });
     }
@@ -265,7 +300,16 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
   },
 
   resetToDefaultLibrary: () => {
-    const fresh = createDefaultLibrary();
-    get().loadLibrary(fresh);
+    const pdk = getPdkById(get().pdkId);
+    const fresh = buildTemplateWorkspace('blank', pdk);
+    undoStack.clear();
+    sharedFlattenCache.clear();
+    set({
+      library: fresh.library,
+      selectedTemplateId: 'blank',
+      activeCellName: fresh.library.topCellName,
+      ...syncHistoryFlags(),
+      lastError: null,
+    });
   },
 }));

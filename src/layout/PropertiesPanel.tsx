@@ -47,10 +47,10 @@ export function PropertiesPanel() {
     <div className="flex flex-col gap-3 p-3">
       <EditToolbarGrid />
 
-      <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+      <div className="border-t border-[var(--vlsi-border)] pt-2.5">
         <div className="flex items-center justify-between">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Properties ({selectedItems.length} selected)
+          <h3 className="text-[10px] font-semibold uppercase tracking-wider opacity-60">
+            Properties ({selectedItems.length})
           </h3>
           {selectedItems.length > 0 && (
             <button
@@ -80,7 +80,7 @@ export function PropertiesPanel() {
                     ),
                   );
                 }}
-                className="mt-1 w-full rounded border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700 dark:bg-slate-950"
+                className="eda-input mt-1 h-7 w-full rounded border px-2 text-[11px] focus:outline-none"
               >
                 {tech.layerOrder.map((lid) => (
                   <option key={lid} value={lid}>
@@ -91,7 +91,7 @@ export function PropertiesPanel() {
             </label>
 
             {selectedShape.kind === 'rect' && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 {(
                   [
                     ['x', 'X (nm)', selectedShape.rect.x1],
@@ -101,7 +101,7 @@ export function PropertiesPanel() {
                   ] as const
                 ).map(([field, label, value]) => (
                   <label key={field} className="block">
-                    <span className="text-slate-500 dark:text-slate-400">{label}</span>
+                    <span className="text-[10px] opacity-60">{label}</span>
                     <input
                       type="number"
                       step={tech.gridDbu}
@@ -109,7 +109,7 @@ export function PropertiesPanel() {
                       onChange={(e) => {
                         applyRectUpdate(field, Number(e.target.value));
                       }}
-                      className="mt-1 w-full rounded border border-slate-300 bg-transparent px-2 py-1 font-mono dark:border-slate-700"
+                      className="eda-input mt-0.5 h-6 w-full rounded border px-1.5 font-mono text-[11px] focus:outline-none"
                     />
                   </label>
                 ))}
@@ -117,8 +117,8 @@ export function PropertiesPanel() {
             )}
 
             <label className="block">
-              <span className="text-slate-500 dark:text-slate-400">Net Name</span>
-              <div className="mt-1 flex gap-1">
+              <span className="text-[10px] opacity-60">Net Name</span>
+              <div className="mt-0.5 flex gap-1">
                 <input
                   type="text"
                   value={netDraft ?? selectedShape.netName ?? ''}
@@ -126,7 +126,7 @@ export function PropertiesPanel() {
                     setNetDraft(e.target.value);
                   }}
                   placeholder="Optional net"
-                  className="min-w-0 flex-1 rounded border border-slate-300 bg-transparent px-2 py-1 font-mono dark:border-slate-700"
+                  className="eda-input h-6 min-w-0 flex-1 rounded border px-1.5 font-mono text-[11px] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -144,7 +144,7 @@ export function PropertiesPanel() {
                     );
                     setNetDraft(null);
                   }}
-                  className="rounded bg-blue-600 px-2 py-1 text-white"
+                  className="eda-active-chip h-6 rounded border px-2 text-[11px] font-medium hover:brightness-110"
                 >
                   Set
                 </button>
@@ -154,32 +154,30 @@ export function PropertiesPanel() {
         )}
 
         {selectedInst && (
-          <div className="mt-2 space-y-1 rounded border border-slate-200 p-2 text-xs dark:border-slate-800">
+          <div className="eda-surface mt-2 space-y-1 rounded border p-2 text-xs">
             <div className="font-mono font-semibold">{selectedInst.id}</div>
             <div>Cell: {selectedInst.cellName}</div>
-            <div>
+            <div className="font-mono text-[11px]">
               Origin: ({selectedInst.transform.dx}, {selectedInst.transform.dy}) nm
             </div>
-            <div>
-              Rot: {selectedInst.transform.rotation}° | MirrorX:{' '}
+            <div className="font-mono text-[11px]">
+              Rot: {selectedInst.transform.rotation}° · MirrorX:{' '}
               {selectedInst.transform.mirrorX ? 'Yes' : 'No'}
             </div>
-            <p className="text-[11px] text-slate-500">
-              Double-click instance on canvas to descend.
-            </p>
+            <p className="text-[10px] opacity-65">Double-click instance on canvas to descend.</p>
           </div>
         )}
 
         {!selectedShape && !selectedInst && (
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-2 text-[11px] opacity-55">
             Select a shape or instance to inspect and edit its properties.
           </p>
         )}
       </div>
 
-      <div className="border-t border-slate-200 pt-3 text-xs dark:border-slate-800">
+      <div className="border-t border-[var(--vlsi-border)] pt-2.5 text-xs">
         <label className="flex items-center justify-between">
-          <span className="text-slate-500 dark:text-slate-400">Hierarchy Depth</span>
+          <span className="text-[11px] opacity-65">Hierarchy Depth</span>
           <input
             type="number"
             min={0}
@@ -188,7 +186,7 @@ export function PropertiesPanel() {
             onChange={(e) => {
               setMaxHierarchyDepth(Number(e.target.value));
             }}
-            className="w-16 rounded border border-slate-300 bg-transparent px-2 py-0.5 font-mono dark:border-slate-700"
+            className="eda-input h-6 w-14 rounded border px-1.5 font-mono text-[11px] focus:outline-none"
           />
         </label>
       </div>

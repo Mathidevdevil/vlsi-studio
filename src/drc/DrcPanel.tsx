@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Eraser, Play, SlidersHorizontal } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eraser, Play, SlidersHorizontal, Wrench } from 'lucide-react';
+import { UpdateShapeCommand } from '../core';
+import { computeDrcAutoFixes } from '../engine/drc';
 import { useLayoutStore, zoomViewportToRect } from '../layout/layoutStore';
 import { useDesignStore } from '../store/designStore';
+import { useToastStore } from '../ui/toastStore';
 import { runDrcAsync } from '../workers/drcClient';
 import { RuleDeckModal } from './RuleDeckModal';
 import type { DrcProgress, DrcResult, DrcViolation } from './types';
@@ -10,11 +13,15 @@ export function DrcPanel() {
   const library = useDesignStore((s) => s.library);
   const tech = useDesignStore((s) => s.tech);
   const activeCellName = useDesignStore((s) => s.activeCellName);
+  const executeCommand = useDesignStore((s) => s.executeCommand);
+  const beginTransaction = useDesignStore((s) => s.beginTransaction);
+  const commitTransaction = useDesignStore((s) => s.commitTransaction);
   const setDrcMarkers = useLayoutStore((s) => s.setDrcMarkers);
   const setViewport = useLayoutStore((s) => s.setViewport);
+  const pushToast = useToastStore((s) => s.pushToast);
 
   const [running, setRunning] = useState(false);
-  const [liveDrc, setLiveDrc] = useState(false);
+  const [liveDrc, setLiveDrc] = useState(true);
   const [progress, setProgress] = useState<DrcProgress | null>(null);
   const [result, setResult] = useState<DrcResult | null>(null);
   const [deckOpen, setDeckOpen] = useState(false);
@@ -51,6 +58,22 @@ export function DrcPanel() {
   const focusViolation = (v: DrcViolation) => {
     setViewport(zoomViewportToRect(v.bbox));
     setDrcMarkers([{ rect: v.bbox, color: '#facc15', label: v.ruleId }]);
+  };
+
+  const handleAutoFix = () => {
+    const cell = library.cells[activeCellName];
+    if (!cell || !result) return;
+    const fixes = computeDrcAutoFixes(cell, result.violations, tech);
+    if (fixes.length === 0) {
+      pushToast('No basic minWidth / enclosure fixes applicable', 'info');
+      return;
+    }
+    beginTransaction('DRC Auto-Fix');
+    for (const f of fixes) {
+      executeCommand(new UpdateShapeCommand(cell.name, f.shapeId, f.updatedShape, f.description));
+    }
+    commitTransaction();
+    pushToast(`Applied ${fixes.length} undoable DRC auto-fix(es)`, 'success');
   };
 
   return (
@@ -145,6 +168,17 @@ export function DrcPanel() {
               </div>
             </div>
           </div>
+
+          {result.violations.length > 0 && (
+            <button
+              type="button"
+              onClick={handleAutoFix}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-500/25"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              Auto-Fix Basic Width / Enclosure
+            </button>
+          )}
 
           <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
             {Object.entries(result.byRule).map(([ruleId, items]) => (

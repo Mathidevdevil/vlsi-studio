@@ -4,22 +4,26 @@ import { arrayDuplicateSelection, moveSelectionBy } from './actions';
 import { useLayoutStore } from './layoutStore';
 
 const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
-  ['V', 'Select tool (window left-to-right / crossing right-to-left)'],
-  ['M', 'Move tool'],
-  ['R', 'Draw Rectangle'],
-  ['P', 'Draw Manhattan Polygon (double-click or click start to close)'],
-  ['W', 'Draw Orthogonal Path with width'],
-  ['T / L', 'Place Label or Port'],
-  ['K', 'Measure with Ruler'],
-  ['S', 'Stretch edge of selected rectangle'],
+  ['S / V', 'Select / Move / Box-Select tool'],
+  ['D', 'Draw Rectangle'],
+  ['W', 'Draw Orthogonal Wire'],
+  ['O', 'Place Via / Contact with auto enclosure'],
+  ['E', 'Erase shape'],
+  ['C', 'Cut rectangle horizontally or vertically'],
+  ['L / T', 'Place Label or Port'],
+  ['P', 'Probe electrical net'],
+  ['R / K', 'Measure with Ruler'],
+  ['M', 'Merge selected same-layer shapes'],
+  ['Z', 'Toggle Zen Mode (Esc to exit)'],
   ['F', 'Fit cell to view'],
+  ['0-9, Q-B', 'Switch active PDK layer by hotkey'],
   ['Space + Drag / Middle Drag', 'Pan canvas'],
   ['Scroll Wheel', 'Zoom at cursor'],
-  ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / Redo'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / Redo'],
   ['Ctrl+C / X / V / D', 'Copy / Cut / Paste / Duplicate'],
   ['Delete / Backspace', 'Delete selection'],
   ['Double-Click Instance', 'Descend into subcell'],
-  ['Esc', 'Cancel active draw / placement'],
+  ['Esc', 'Cancel active draw / exit Zen Mode'],
 ];
 
 export function LayoutDialogs() {

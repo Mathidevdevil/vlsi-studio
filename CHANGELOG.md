@@ -2,6 +2,69 @@
 
 All notable changes to VLSI Studio are documented in this file.
 
+## [RTL-to-GDS OOM Crash Fix] - Zero-WASM Fast Synth, Isolated Yosys Worker & LVS Bounds
+
+### Fixed
+
+- **Prevented Browser `Out of Memory` Crash on RTL Entry (`src/rtl2gds/tsSynth.ts`, `src/rtl2gds/tsSynthExpr.ts`, `src/workers/yosysWorker.ts`, `src/workers/yosysClient.ts`, `src/rtl2gds/flowRunner.ts`)**:
+  - Built a fast zero-WASM pure-TypeScript Verilog synthesizer (`trySynthesizeFastVerilog`) covering continuous `assign` boolean/MUX/adder logic, scalar & vector `[msb:lsb]` ports, literals, and `always @(posedge clk)` flip-flops in `< 2 ms` and `< 1 MB` RAM so typing standard RTL never allocates the 68.5 MB `@yowasp/yosys` WASM heap on the main UI tab.
+  - Moved `@yowasp/yosys` fallback synthesis (used when multi-module or behavioral constructs exceed the fast TS subset) into an isolated Web Worker (`yosysWorker.ts` / `yosysClient.ts`) that always calls `worker.terminate()` on completion/error so Wasm linear memory is immediately released.
+- **Prevented LVS Memory & Backtracking Blowup (`src/lvs/lvsEngine.ts`, `src/ui/AppShell.tsx`)**:
+  - Replaced exponential unhashed string concatenation in `computeNetColors()` with dual-32-bit FNV-1a token hashing (`hashColorToken`) and added a step cap (`MAX_SEARCH_STEPS = 4000`) to `backtrackMatch()`.
+  - Moved `computeWorkspaceTelemetry()` out of synchronous React render `useMemo` into a 350ms debounced `useEffect` in `AppShell.tsx`.
+
+## [RTL-to-GDS Manual Input & Cross-View SPICE/3D Sync Fix] - End-to-End Flow
+
+### Fixed
+
+- **Debounced Live RTL Auto-Run & View Fitting (`src/components/RtlToGdsFlow.tsx`, `src/rtl2gds/flowRunner.ts`, `src/rtl2gds/rtl2gdsStore.ts`)**: Restored `liveAutoRun` (default on, toggleable) and `autoSyncViews` in the 5-step RTL-to-GDS UI so typing or pasting valid `module ... endmodule` Verilog code automatically synthesizes, places/routes, fits the Layout viewport via `fitToBBox`, updates Schematic and SPICE, and selects the `3D Layout Stack` view. Read latest store state after async Yosys completion to eliminate stale library closures.
+- **Missing `INV`/`NAND2` Expansion From Blank Workspace (`src/rtl2gds/rtlToSchematic.ts`)**: Populated `INV` and `NAND2` sheets from `createDefaultSchematicProject()` when building schematics from a blank workspace so synthesized inverters and NAND gates always expand into schematic transistors and SPICE subcircuits.
+- **SPICE Subcircuit Device Naming, Bulk Ties & Cell Schematics (`src/schematic/netlister.ts`, `src/rtl2gds/stdcellSchematics.ts`)**: Ensured hierarchical MOSFET subcircuit instances always start with `'M'` (`MU1_Mp1`), tied unwired MOSFET bulk pins to `'VDD'`/`'VSS'` without filtering out subcircuit `'B'` ports, separated the `A`/`B` input route in `createNor2Sheet()`, and eliminated `CLK`/bulk crossing & open drain wiring in `createDffSheet()`.
+- **Extended Yosys Gate Mapping (`src/rtl2gds/cellMapper.ts`, `src/rtl2gds/synth.ts`)**: Moved `async2sync` ahead of `techmap` and added standard-cell decomposition for `$_AOI3_`, `$_OAI3_`, `$_AOI4_`, `$_OAI4_`, and `$_DLATCH_*`.
+
+## [Targeted Pointer Alignment & Desktop-EDA Polish] - Canvas Pipeline & UI Redesign
+
+### Part 1: Root Causes Found & Fixed in Layout Pointer & Render Pipeline
+
+- **React 18 StrictMode `requestAnimationFrame` Guard Leak (`src/layout/LayoutCanvas.tsx`)**: On mount cleanup in StrictMode, `cancelAnimationFrame(rafRef.current)` left `rafRef.current` non-zero, preventing subsequent `scheduleDraw()` calls from scheduling canvas redraws after remount. Resetting `rafRef.current = 0` on unmount cleanup restored synchronous rAF rendering.
+- **Fractional CSS Size & Camera Ref Lag (`src/layout/LayoutCanvas.tsx`, `src/layout/viewport.ts`, `src/layout/renderer.ts`, `src/layout/pointerSession.ts`)**: `LayoutCanvas` previously rounded `sizeRef` (`Math.round(rect.width)`) while pointer sampling and wheel zoom read unrounded `getBoundingClientRect()` CSS sizes, and camera pan/zoom lagged a React reconciliation cycle behind pointer input. Replaced with exact fractional `rect.width`/`rect.height`, synced `cameraRef` (`{ panX, panY, zoom }`), `DbuCamera` exact inverse helpers (`viewportToDbuCamera`, `dbuCameraToViewport`, `screenToWorldCam`, `worldToScreenCam`, `zoomDbuCameraAt`), exact frame `ctx.setTransform(dpr,0,0,dpr,0,0)` -> `translate(panX, panY)` -> `scale(zoom, zoom)`, and unrounded world point hit-testing (`hitToleranceDbu(6, cam.zoom, 12)`).
+- **Full-Canvas Hairline Crosshair (`src/layout/rendererOverlays.ts`)**: Replaced the small ±10px cursor mark with a full-canvas 1px snapped hairline crosshair and crisp center snap dot at the exact snapped DBU coordinate.
+
+### Part 2: Anti-Clutter Desktop-EDA Shell Redesign
+
+- **Dark Silicon & Paper Light Palette (`src/data/themes.ts`, `src/index.css`)**: Updated Dark Silicon (`#080A0F` canvas, `#141923` minor grid, `#1F2736` major grid, `#0E1118` chrome, `#151A24` inputs, `rgba(255,255,255,0.08)` hairlines, `#38BDF8` accent) and Paper Light (`#F8FAFC` canvas, `#FFFFFF` chrome, `#E2E8F0` hairlines, `#0284C7` accent) with `tabular-nums` monospace telemetry.
+- **Chrome Proportions & Floating Canvas Pill (`src/components/`, `src/layout/`, `src/ui/ToastContainer.tsx`)**: Refined `TopHeaderBar` (42px single-row segmented mode tabs), `LayerPaletteDock` (208px collapsible, 28px rows with hover-reveal eye/lock icons), `LayoutToolStrip` (frosted floating translucent pill with Edit / Draw / Measure / Undo-Redo-Zoom-Fit dividers), `InspectorDock` (228px collapsible with single-row underline tabs), `StatusBar` (24px compact telemetry), `ToastContainer` (`bottom-8 right-3`), and usable `Zen Mode (Z / Esc)`.
+
+## [Upgrade Phases 2 & 3] - Desktop-EDA Shell, Multi-PDK, Templates, Tools & Flow
+
+### Done
+
+- **Desktop-EDA Shell & Themes (`src/components/`, `src/data/themes.ts`, `src/ui/AppShell.tsx`)**: Implemented fixed `h-screen w-screen overflow-hidden` workbench with 42px `TopHeaderBar`, 220px collapsible/resizable `LayerPaletteDock` (hotkeys `0-9, Q-B`, visibility & lock toggles, pinned active layer min-width rule), compact `LayoutToolStrip`, 248px collapsible/resizable `InspectorDock` (`Props`, `Hier`, `Ports`, `DRC`, `Net`, `View`), 26px live telemetry `StatusBar` (`MOS`, `Nets`, `DRC`, clickable `LVS` badge, PDK summary), `Zen Mode (Z / Esc)`, and 4 persisted themes (`Dark Silicon`, `Paper Light`, `High-Contrast EDA`, `Midnight Navy`).
+- **Multi-PDK Decks & 11 Templates (`src/data/pdks.ts`, `src/data/pdkLayers.ts`, `src/data/templates.ts`, `src/data/templateBuilders.ts`)**: Added 7 simplified educational PDKs (`sky130A` default, `gf180mcuD`, `SG13G2`, `freepdk45`, Generic SCMOS 180/350/500nm) and 11 PDK-scaled templates (Blank, Single NMOS, `INV_X1`, `NAND2_X1`, `SRAM_6T`, hierarchical 3-stage Ring Oscillator, 1:2 Current Mirror, 5T Diff OTA, Two-Stage Miller Op-Amp, 4-Bit RISC ALU Core, Mini Full-Chip IC).
+- **Layout Tools, PCells & DRC Auto-Fix (`src/layout/toolActions.ts`, `src/engine/pcell.ts`, `src/engine/drc.ts`, `src/engine/extract.ts`)**: Added interactive `Via (O)`, `Erase (E)`, `Cut (C)`, `Probe (P)`, `Merge (M)`, `Wire (W)` width field, `Ruler (R)` `ΔX/ΔY/d` readout, live `Draw Rect (D)` `W × L` overlay, parametric multi-finger NMOS/PMOS `PCellModal`, and undoable `Auto-Fix` for basic min-width/enclosure DRC violations.
+- **Unified Utils, Schematic/3D/SPICE & 5-Step RTL-to-GDS (`src/utils/`, `src/components/`)**: Added unified `src/utils/canvasMath.ts` (`screenToLambda`, `zoomCameraAtCssPoint`), compressed URL sharing (`src/utils/shareLink.ts`), `.cir` exporter (`src/utils/spiceExport.ts`), `SchematicEditor` (`R` rotation + ERC + LVS/SPICE sync), `Silicon3DView` (1x–10x Z scale + X/Y cross-section slice + per-layer visibility), `SpicePanel` (Extracted Layout / Schematic switcher + `.TRAN/.DC/.AC/.NOISE` presets + honest analytical solver banner), `RtlToGdsFlow` (5-step stepper wired to existing OpenLane backend `/health`, `POST /jobs`, `GET /jobs/:id` + Tier-1 WASM fallback), SEO metadata in `index.html`, and EEENHUB Open Web Labs acknowledgments.
+
+### Not Done / Limits
+
+- **Analytical SPICE Solver**: Runs built-in Level-1 / short-channel Web Worker engine rather than bundled `ngspice.wasm` BSIM4.8 signoff models (explicitly disclosed in UI and docs).
+- **Simplified Educational PDKs**: All 7 PDK rule decks use educational λ-scaled geometry rules and omit foundry OPC, antenna, EM, and LPE rules.
+
+## [Upgrade Phase 1] - Layout Mouse Pointer & Coordinate Pipeline Fix
+
+### Root Causes Found & Fixed
+
+- **Canvas DPR & Resize Sync (`src/layout/LayoutCanvas.tsx`)**: Replaced floored `entry.contentRect` reads and synchronous pre-rAF `canvas.width` resets with `canvas.getBoundingClientRect()` measurement via `ResizeObserver` + `window.matchMedia('(resolution: ...dppx)')` DPR tracking, resizing backing width/height and calling `ctx.setTransform(dpr, 0, 0, dpr, 0, 0)` cleanly inside `requestAnimationFrame`. Also synced measured `canvasSize` to `useLayoutStore` so toolbar `Fit` (`LayoutEditorView.tsx`) fits to the true canvas dimensions instead of a hardcoded `800x550`.
+- **Pointer Events & Capture (`src/layout/LayoutCanvas.tsx`, `src/layout/pointerSession.ts`)**: Replaced mouse events with Pointer Events (`onPointerDown`, `onPointerMove`, `onPointerUp`, `onPointerCancel`, `onLostPointerCapture`), `setPointerCapture` / `releasePointerCapture`, and `touch-none` so fast drags outside canvas bounds never drop or get stuck.
+- **Non-Passive Wheel Zoom & Normalization (`src/layout/LayoutCanvas.tsx`, `src/layout/viewport.ts`)**: Replaced React's passive `onWheel` with a single native `{ passive: false }` wheel listener calling `e.preventDefault()`, using `wheelZoomFactor(deltaY, deltaMode, ctrlKey)` to normalize pixel/line/page deltas and trackpad pinch zoom.
+- **Stale React Closures**: Pointer and wheel listeners now read live viewport, tool, snap, and cell state from `useLayoutStore.getState()` / `useDesignStore.getState()` and live refs instead of closing over stale render values.
+- **Centralized Pure Coordinate & Snap Math (`src/layout/viewport.ts`, `src/layout/operations.ts`, `src/layout/canvasPointerHandlers.ts`)**: Unified `screenToWorld`, `worldToScreen`, `zoomAt`, `pan`, `fitToBBox`, `hitToleranceDbu`, and `snapPoint` (converting pixel tolerances by `1 / scale`, prioritizing corner vertices over edge alignment and integer grid rounding, eliminating `-0` at negative/zero coordinates). Updated `hitTestCell` and `hitTestShape` to honor screen-pixel tolerance across ports, labels, Manhattan polygon edges, and transformed instances.
+- **Canvas Crosshair & Input Debug HUD (`src/layout/renderer.ts`, `src/layout/rendererOverlays.ts`, `src/layout/InputDebugOverlay.tsx`, `src/layout/LayoutEditorView.tsx`)**: Rendered the snapped world cursor crosshair directly on canvas synced 1:1 with status-bar coordinates, and added an **Input debug** status-bar toggle displaying raw client coords, canvas CSS coords, world DBU, snapped coords + snap kind, zoom, and DPR.
+
+### Verified
+
+- Unit tests (`tests/layout.test.ts`): world/screen round-trips, `zoomAt` invariance (within 1 DBU), `pan`, `fitToBBox`, negative-coordinate grid/edge/corner snapping, and pixel-tolerance hit-testing.
+- Playwright E2E tests (`tests/e2e/smoke.spec.ts`): screen-drag rectangle creation verified against exact DBU `X/Y/W/H` values and `Input debug` HUD at both `dpr=1` and `dpr=2`.
+
 ## [Phase 9] - GDSII, Polish & Deploy
 
 ### Done

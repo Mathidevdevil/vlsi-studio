@@ -24,9 +24,21 @@ import {
 } from '../src/layout/operations';
 import {
   computeAdaptiveGridStep,
+  dbuCameraToViewport,
+  fitToBBox,
+  hitToleranceDbu,
+  pan,
+  roundToGridDbu,
   screenToWorld,
+  screenToWorldCam,
+  snapPoint,
+  viewportToDbuCamera,
+  wheelZoomFactor,
   worldToScreen,
+  worldToScreenCam,
+  zoomAt,
   zoomAtScreenPoint,
+  zoomDbuCameraAt,
 } from '../src/layout/viewport';
 
 describe('Layout Editor Pure Operations & .mag I/O', () => {
@@ -45,6 +57,113 @@ describe('Layout Editor Pure Operations & .mag I/O', () => {
 
     const grid = computeAdaptiveGridStep(0.05, 10);
     expect(grid.minorDbu).toBeGreaterThanOrEqual(200);
+  });
+
+  it('round-trips worldToScreen/screenToWorld across zooms, pans, negatives, and zoomAt invariance', () => {
+    const sizes = [
+      { width: 800, height: 600 },
+      { width: 1280, height: 720 },
+    ];
+    const viewports = [
+      { centerX: 0, centerY: 0, scale: 0.04 },
+      { centerX: -1250, centerY: 3400, scale: 0.25 },
+      { centerX: 4800, centerY: -900, scale: 1.5 },
+    ];
+    const pts = [point(0, 0), point(-850, -420), point(2460, 1890)];
+
+    for (const size of sizes) {
+      for (const vp of viewports) {
+        for (const p of pts) {
+          const sp = worldToScreen(vp, size, p.x, p.y);
+          const rt = screenToWorld(vp, size, sp.x, sp.y);
+          expect(rt).toEqual(p);
+        }
+
+        const cursor = { x: Math.round(size.width * 0.7), y: Math.round(size.height * 0.3) };
+        const before = screenToWorld(vp, size, cursor.x, cursor.y);
+        for (const factor of [0.5, 1.35, 2.5]) {
+          const zoomed = zoomAt(vp, size, cursor, factor);
+          const after = screenToWorld(zoomed, size, cursor.x, cursor.y);
+          expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+          expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+        }
+
+        const panned = pan(vp, 40, -20);
+        expect(panned.centerX).toBeCloseTo(vp.centerX - 40 / vp.scale, 6);
+        expect(panned.centerY).toBeCloseTo(vp.centerY - 20 / vp.scale, 6);
+      }
+    }
+
+    const fit = fitToBBox(makeRect(-500, -500, 1500, 1500), { width: 500, height: 500 }, 50);
+    expect(fit.centerX).toBe(500);
+    expect(fit.centerY).toBe(500);
+    expect(fit.scale).toBeCloseTo(0.2, 6);
+
+    const fracSize = { width: 1024.5, height: 618.25 };
+    const cam0 = viewportToDbuCamera({ centerX: 600, centerY: -400, scale: 0.12 }, fracSize);
+    const rtVp = dbuCameraToViewport(cam0, fracSize);
+    expect(rtVp.centerX).toBeCloseTo(600, 6);
+    expect(rtVp.centerY).toBeCloseTo(-400, 6);
+    const scrP = worldToScreenCam(cam0, 1340, -780);
+    const invP = screenToWorldCam(cam0, scrP.x, scrP.y);
+    expect(invP.x).toBe(1340);
+    expect(invP.y).toBe(-780);
+    const camZ = zoomDbuCameraAt(cam0, 312.4, 198.7, 1.12);
+    const beforeW = screenToWorldCam(cam0, 312.4, 198.7);
+    const afterW = screenToWorldCam(camZ, 312.4, 198.7);
+    expect(afterW.rawX).toBeCloseTo(beforeW.rawX, 5);
+    expect(afterW.rawY).toBeCloseTo(beforeW.rawY, 5);
+    expect(wheelZoomFactor(-120, 0, false)).toBeGreaterThan(1);
+    expect(wheelZoomFactor(120, 1, true)).toBeLessThan(1);
+  });
+
+  it('snaps to grid, edges, corners (priority), and handles negative coords + pixel hit tolerances', () => {
+    expect(roundToGridDbu(-14, 10)).toBe(-10);
+    expect(roundToGridDbu(-16, 10)).toBe(-20);
+    expect(Object.is(roundToGridDbu(-0.2, 10), -0)).toBe(false);
+
+    const candidates = {
+      xEdges: [-1000, 1000, 2000],
+      yEdges: [-500, 500, 1500],
+      corners: [point(-1000, -500), point(2000, 1500)],
+    };
+
+    // Negative grid fallback (outside 8px * 1/0.1 = 80 DBU tolerance)
+    const gridSnap = snapPoint(point(-334, -216), 10, candidates, 8, 0.1);
+    expect(gridSnap).toEqual({ point: point(-330, -220), guides: [], snapKind: 'grid' });
+
+    // Edge snap on Y axis only
+    const edgeSnap = snapPoint(point(1503, 540), 10, candidates, 8, 0.1);
+    expect(edgeSnap.point).toEqual(point(1500, 500));
+    expect(edgeSnap.snapKind).toBe('edge');
+
+    // Corner priority beats independent grid/edge when within tolerancePx/zoom
+    const cornerSnap = snapPoint(point(-950, -455), 10, candidates, 8, 0.1);
+    expect(cornerSnap.point).toEqual(point(-1000, -500));
+    expect(cornerSnap.snapKind).toBe('corner');
+
+    // Hit-test respects screen-pixel tolerance converted by zoom & topmost layer & rotated instance
+    const lib = createDefaultLibrary();
+    const cell: Cell = {
+      ...createEmptyCell('HIT_ZOOM'),
+      shapes: [
+        { id: 'bot', kind: 'rect', layer: 'nwell', rect: makeRect(0, 0, 500, 500) },
+        { id: 'top', kind: 'rect', layer: 'metal2', rect: makeRect(0, 0, 500, 500) },
+      ],
+      instances: [{ id: 'u1', cellName: 'INV', transform: makeTransform(10000, 0, 90, false) }],
+    };
+    const lowZoomTol = hitToleranceDbu(6, 0.05); // 120 DBU
+    const highZoomTol = hitToleranceDbu(6, 1.0); // 8 DBU
+    expect(hitTestCell(cell, lib, DEFAULT_TECH, point(580, 250), lowZoomTol)).toEqual({
+      kind: 'shape',
+      id: 'top',
+    });
+    expect(hitTestCell(cell, lib, DEFAULT_TECH, point(580, 250), highZoomTol)).toBeNull();
+    // Rotated 90deg instance INV at x=10000 spans X [5400..10000], Y [0..1600]
+    expect(hitTestCell(cell, lib, DEFAULT_TECH, point(6000, 400), lowZoomTol)).toEqual({
+      kind: 'instance',
+      id: 'u1',
+    });
   });
 
   it('performs hit-testing and window vs crossing selection', () => {

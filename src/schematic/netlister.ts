@@ -211,8 +211,20 @@ export function compileSchematicSheet(
     pinNetFn: (x: number, y: number) => string,
   ) => {
     const pins = getInstanceWorldPins(inst, project.customSymbols);
-    const pinMap = new Map(pins.map((p) => [p.name, pinNetFn(p.x, p.y)]));
-    if (inst.kind === 'nmos' || inst.kind === 'pmos') {
+    const isMos = inst.kind === 'nmos' || inst.kind === 'pmos';
+    let bPinConnected = false;
+    if (isMos) {
+      const bPin = pins.find((p) => p.name === 'B');
+      const bRoot = bPin ? find(pointKey(bPin.x, bPin.y)) : undefined;
+      bPinConnected =
+        bRoot !== undefined && ((pinCountByRoot.get(bRoot) ?? 0) > 1 || rootNames.has(bRoot));
+    }
+    const pinMap = new Map(
+      pins
+        .filter((p) => !isMos || p.name !== 'B' || bPinConnected)
+        .map((p) => [p.name, pinNetFn(p.x, p.y)]),
+    );
+    if (isMos) {
       const wM = parseSpiceNumber(inst.properties.W ?? (inst.kind === 'pmos' ? '1.0u' : '0.8u'));
       const lM = parseSpiceNumber(inst.properties.L ?? '0.18u');
       const d = pinMap.get('D') ?? '0';
@@ -279,7 +291,8 @@ export function compileSchematicSheet(
           const gn = mapSubNet(d.gateNet);
           const sn = mapSubNet(d.sourceNet);
           const bn = mapSubNet(d.bodyNet);
-          const devId = `${inst.refDes}_${d.id}`;
+          const rawDevId = `${inst.refDes}_${d.id}`;
+          const devId = /^M/i.test(rawDevId) ? rawDevId : `M${rawDevId}`;
           devices.push({ ...d, id: devId, drainNet: dn, gateNet: gn, sourceNet: sn, bodyNet: bn });
           const model = d.type === 'pmos' ? 'pmos_180' : 'nmos_180';
           subcktBody.push(

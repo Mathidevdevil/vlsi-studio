@@ -3,6 +3,7 @@
  * and compiled SPICE simulation testbench. Zero DOM or React dependencies.
  */
 
+import { createDefaultSchematicProject } from '../schematic/defaults';
 import { compileSchematicSheet, type SchematicNetlistResult } from '../schematic/netlister';
 import { getInstanceWorldPins } from '../schematic/symbols';
 import type {
@@ -136,15 +137,22 @@ export function buildSchematicFromRtl(
     labels,
   };
 
+  const defaultSheets = createDefaultSchematicProject().sheets;
+  const invSheet = baseProject.sheets.INV ?? defaultSheets.INV;
+  const nandSheet = baseProject.sheets.NAND2 ?? defaultSheets.NAND2;
+  const sheets: Record<string, SchematicSheet> = {
+    ...baseProject.sheets,
+    NOR2: baseProject.sheets.NOR2 ?? createNor2Sheet(),
+    DFF: baseProject.sheets.DFF ?? createDffSheet(),
+    [netlist.topModule]: generatedSheet,
+  };
+  if (invSheet) sheets.INV = invSheet;
+  if (nandSheet) sheets.NAND2 = nandSheet;
+
   const nextProject: SchematicProject = {
     activeSheetName: netlist.topModule,
     customSymbols,
-    sheets: {
-      ...baseProject.sheets,
-      NOR2: baseProject.sheets.NOR2 ?? createNor2Sheet(),
-      DFF: baseProject.sheets.DFF ?? createDffSheet(),
-      [netlist.topModule]: generatedSheet,
-    },
+    sheets,
   };
 
   const compiled = compileSchematicSheet(nextProject, netlist.topModule);

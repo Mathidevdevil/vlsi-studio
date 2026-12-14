@@ -20,8 +20,11 @@ import {
 import type { FillPattern, LayerId } from '../core/layers';
 import { getInstanceWorldBBox, type SelectionItem, type SnapGuide } from './operations';
 import {
+  drawCursorCrosshair,
   drawEdgeRulerBars,
+  drawGrid,
   drawGuides,
+  drawInstancesAndPorts,
   drawPreview,
   drawRulers,
   type ActiveDrawPreview,
@@ -29,9 +32,11 @@ import {
   type RulerLine,
 } from './rendererOverlays';
 import {
-  computeAdaptiveGridStep,
+  dbuCameraToViewport,
+  viewportToDbuCamera,
   visibleWorldBounds,
   worldToScreen,
+  type DbuCamera,
   type ScreenSize,
   type Viewport,
 } from './viewport';
@@ -43,14 +48,23 @@ export interface RenderOptions {
   readonly library: Library;
   readonly tech: TechFile;
   readonly viewport: Viewport;
+  readonly camera?: DbuCamera;
   readonly size: ScreenSize;
   readonly theme: 'dark' | 'light';
+  readonly canvasBg?: string;
+  readonly gridMinor?: string;
+  readonly gridMajor?: string;
+  readonly showGrid?: boolean;
+  readonly showNetNames?: boolean;
+  readonly showDrcMarkers?: boolean;
+  readonly showPinLabels?: boolean;
   readonly coordUnit: 'um' | 'lambda';
   readonly maxHierarchyDepth: number;
   readonly selectedItems: readonly SelectionItem[];
   readonly guides: readonly SnapGuide[];
   readonly rulers: readonly RulerLine[];
   readonly preview: ActiveDrawPreview | null;
+  readonly cursorWorld?: { readonly x: number; readonly y: number } | null;
   readonly highlightedNetRects?: readonly Rect[];
   readonly drcMarkers?: readonly OverlayMarker[];
 }
@@ -182,14 +196,11 @@ function drawShapePath(
     ctx.rect(p1.x, p1.y, Math.max(1, p2.x - p1.x), Math.max(1, p2.y - p1.y));
     return;
   }
-  const pts = shape.polygon.points;
-  const first = pts[0];
+  const [first, ...rest] = shape.polygon.points;
   if (!first) return;
   const s0 = worldToScreen(vp, size, first.x, first.y);
   ctx.moveTo(s0.x, s0.y);
-  for (let i = 1; i < pts.length; i++) {
-    const pt = pts[i];
-    if (!pt) continue;
+  for (const pt of rest) {
     const sp = worldToScreen(vp, size, pt.x, pt.y);
     ctx.lineTo(sp.x, sp.y);
   }
@@ -197,20 +208,30 @@ function drawShapePath(
 }
 
 export function renderLayoutCanvas(ctx: CanvasRenderingContext2D, opts: RenderOptions): void {
-  const { cell, library, tech, viewport, size, theme } = opts;
+  const { cell, library, tech, size, theme } = opts;
   const isDark = theme === 'dark';
+  const cam = opts.camera ?? viewportToDbuCamera(opts.viewport, size);
+  const viewport = opts.camera ? dbuCameraToViewport(opts.camera, size) : opts.viewport;
 
   ctx.save();
-  ctx.fillStyle = isDark ? '#090d16' : '#f8fafc';
+  ctx.clearRect(0, 0, size.width, size.height);
+  ctx.fillStyle = opts.canvasBg ?? (isDark ? '#080A0F' : '#F8FAFC');
   ctx.fillRect(0, 0, size.width, size.height);
 
   const viewBounds = visibleWorldBounds(viewport, size);
-  drawGrid(ctx, viewport, size, viewBounds, tech.gridDbu, isDark);
+  if (opts.showGrid !== false) {
+    drawGrid(ctx, viewport, size, viewBounds, tech.gridDbu, isDark, opts.gridMinor, opts.gridMajor);
+  }
 
   const byLayer = collectVisibleShapes(cell, library, viewBounds, opts.maxHierarchyDepth);
   const orderedLayers = [...tech.layerOrder].sort(
     (a, b) => tech.layers[a].drawingOrder - tech.layers[b].drawingOrder,
   );
+
+  // World-space shape & highlight pass in exact translate -> scale camera transform order
+  ctx.save();
+  ctx.translate(cam.panX, cam.panY);
+  ctx.scale(cam.zoom, cam.zoom);
 
   for (const layerId of orderedLayers) {
     const layer = tech.layers[layerId];
@@ -221,17 +242,44 @@ export function renderLayoutCanvas(ctx: CanvasRenderingContext2D, opts: RenderOp
     ctx.save();
     ctx.fillStyle = getFillStyle(ctx, layer.color, layer.fillPattern);
     ctx.strokeStyle = layer.color;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1 / cam.zoom;
     ctx.beginPath();
-    for (const shape of items) drawShapePath(ctx, shape, viewport, size);
+    for (const shape of items) {
+      if (shape.kind === 'rect') {
+        const w = shape.rect.x2 - shape.rect.x1;
+        const h = shape.rect.y2 - shape.rect.y1;
+        ctx.rect(shape.rect.x1, -shape.rect.y2, w, h);
+      } else {
+        const pts = shape.polygon.points;
+        const first = pts[0];
+        if (first) {
+          ctx.moveTo(first.x, -first.y);
+          for (let i = 1; i < pts.length; i++) {
+            const pt = pts[i];
+            if (pt) ctx.lineTo(pt.x, -pt.y);
+          }
+          ctx.closePath();
+        }
+      }
+    }
     ctx.globalAlpha = 0.45;
     ctx.fill();
     ctx.globalAlpha = 0.9;
     ctx.stroke();
     ctx.restore();
   }
+  ctx.restore();
 
-  drawInstancesAndPorts(ctx, cell, library, viewport, size, isDark);
+  drawInstancesAndPorts(
+    ctx,
+    cell,
+    library,
+    viewport,
+    size,
+    isDark,
+    opts.showPinLabels !== false,
+    opts.showNetNames !== false,
+  );
   drawSelections(ctx, cell, library, viewport, size, opts.selectedItems);
 
   if (opts.highlightedNetRects && opts.highlightedNetRects.length > 0) {
@@ -248,7 +296,7 @@ export function renderLayoutCanvas(ctx: CanvasRenderingContext2D, opts: RenderOp
     ctx.restore();
   }
 
-  if (opts.drcMarkers && opts.drcMarkers.length > 0) {
+  if (opts.showDrcMarkers !== false && opts.drcMarkers && opts.drcMarkers.length > 0) {
     ctx.save();
     for (const m of opts.drcMarkers) {
       const p1 = worldToScreen(viewport, size, m.rect.x1, m.rect.y2);
@@ -269,99 +317,11 @@ export function renderLayoutCanvas(ctx: CanvasRenderingContext2D, opts: RenderOp
   if (opts.preview) {
     drawPreview(ctx, opts.preview, library, tech, viewport, size, opts.coordUnit);
   }
+  if (opts.cursorWorld) {
+    drawCursorCrosshair(ctx, viewport, size, opts.cursorWorld, isDark);
+  }
   drawEdgeRulerBars(ctx, viewport, size, viewBounds, tech.lambdaNm, opts.coordUnit, isDark);
 
-  ctx.restore();
-}
-
-function drawGrid(
-  ctx: CanvasRenderingContext2D,
-  vp: Viewport,
-  size: ScreenSize,
-  bounds: Rect,
-  baseGridDbu: number,
-  isDark: boolean,
-): void {
-  const { minorDbu, majorDbu } = computeAdaptiveGridStep(vp.scale, baseGridDbu);
-  const startX = Math.floor(bounds.x1 / minorDbu) * minorDbu;
-  const startY = Math.floor(bounds.y1 / minorDbu) * minorDbu;
-  ctx.save();
-  ctx.lineWidth = 1;
-  for (let x = startX; x <= bounds.x2; x += minorDbu) {
-    const sx = worldToScreen(vp, size, x, 0).x;
-    const isMajor = x % majorDbu === 0;
-    ctx.strokeStyle =
-      x === 0
-        ? 'rgba(59, 130, 246, 0.45)'
-        : isMajor
-          ? isDark
-            ? 'rgba(148, 163, 184, 0.16)'
-            : 'rgba(100, 116, 139, 0.2)'
-          : isDark
-            ? 'rgba(148, 163, 184, 0.06)'
-            : 'rgba(100, 116, 139, 0.08)';
-    ctx.beginPath();
-    ctx.moveTo(Math.round(sx) + 0.5, 0);
-    ctx.lineTo(Math.round(sx) + 0.5, size.height);
-    ctx.stroke();
-  }
-  for (let y = startY; y <= bounds.y2; y += minorDbu) {
-    const sy = worldToScreen(vp, size, 0, y).y;
-    const isMajor = y % majorDbu === 0;
-    ctx.strokeStyle =
-      y === 0
-        ? 'rgba(59, 130, 246, 0.45)'
-        : isMajor
-          ? isDark
-            ? 'rgba(148, 163, 184, 0.16)'
-            : 'rgba(100, 116, 139, 0.2)'
-          : isDark
-            ? 'rgba(148, 163, 184, 0.06)'
-            : 'rgba(100, 116, 139, 0.08)';
-    ctx.beginPath();
-    ctx.moveTo(0, Math.round(sy) + 0.5);
-    ctx.lineTo(size.width, Math.round(sy) + 0.5);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function drawInstancesAndPorts(
-  ctx: CanvasRenderingContext2D,
-  cell: Cell,
-  library: Library,
-  vp: Viewport,
-  size: ScreenSize,
-  isDark: boolean,
-): void {
-  ctx.save();
-  ctx.font = '11px ui-monospace, monospace';
-  for (const inst of cell.instances) {
-    const bbox = getInstanceWorldBBox(inst, library);
-    if (!bbox) continue;
-    const p1 = worldToScreen(vp, size, bbox.x1, bbox.y2);
-    const p2 = worldToScreen(vp, size, bbox.x2, bbox.y1);
-    ctx.strokeStyle = isDark ? 'rgba(226, 232, 240, 0.45)' : 'rgba(30, 41, 59, 0.45)';
-    ctx.setLineDash([4, 4]);
-    ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
-    ctx.setLineDash([]);
-    ctx.fillStyle = isDark ? '#cbd5e1' : '#334155';
-    ctx.fillText(`${inst.id} (${inst.cellName})`, p1.x + 4, p1.y + 13);
-  }
-  for (const port of cell.ports) {
-    const p1 = worldToScreen(vp, size, port.rect.x1, port.rect.y2);
-    const p2 = worldToScreen(vp, size, port.rect.x2, port.rect.y1);
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
-    ctx.fillStyle = '#fde047';
-    ctx.fillText(port.name, p1.x + 3, (p1.y + p2.y) / 2 + 4);
-  }
-  for (const lbl of cell.labels) {
-    const sp = worldToScreen(vp, size, lbl.position.x, lbl.position.y);
-    ctx.fillStyle = isDark ? '#fef08a' : '#854d0e';
-    ctx.fillText(lbl.text, sp.x + 4, sp.y - 4);
-  }
   ctx.restore();
 }
 

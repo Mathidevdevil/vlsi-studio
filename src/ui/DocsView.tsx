@@ -118,11 +118,11 @@ export function DocsView() {
         </div>
         <div className="mt-2 grid gap-2 font-mono text-[11px] sm:grid-cols-3">
           <div>Ctrl+K — Command Palette</div>
-          <div>Ctrl+Z / Ctrl+Shift+Z — Undo / Redo</div>
-          <div>V / M / R / P / W / L / K / S — Layout Tools</div>
-          <div>F — Fit View</div>
+          <div>Ctrl+Z / Ctrl+Y — Undo / Redo</div>
+          <div>S/D/W/O/E/C/L/P/R/M — Layout Tools</div>
+          <div>Z / F — Zen Mode / Fit View</div>
           <div>Delete / Esc — Remove / Cancel</div>
-          <div>? — Layout Shortcut Cheat-Sheet</div>
+          <div>0-9, Q-B — Active PDK Layer Hotkeys</div>
         </div>
       </section>
     </div>

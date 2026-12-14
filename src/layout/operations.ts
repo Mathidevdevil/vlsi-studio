@@ -25,6 +25,13 @@ import {
   type TechFile,
 } from '../core';
 import { getCellBoundingBox } from '../core/flatten';
+import {
+  roundToGridDbu,
+  snapPoint,
+  type SnapCandidates,
+  type SnapGuide,
+  type SnapKind,
+} from './viewport';
 
 export {
   alignShapes,
@@ -36,25 +43,58 @@ export {
   type DistributeMode,
 } from './booleanOps';
 
+export type { SnapGuide, SnapKind } from './viewport';
+
 export type SelectionItem =
   | { readonly kind: 'shape'; readonly id: string }
   | { readonly kind: 'instance'; readonly id: string }
   | { readonly kind: 'label'; readonly id: string }
   | { readonly kind: 'port'; readonly id: string };
 
-export interface SnapGuide {
-  readonly axis: 'x' | 'y';
-  readonly value: number;
-}
-
 export interface SnapResult {
   readonly point: Point;
   readonly guides: readonly SnapGuide[];
+  readonly snapKind: SnapKind;
 }
 
 export function snapToGrid(value: number, gridDbu: number): number {
-  if (gridDbu <= 1) return Math.round(value);
-  return Math.round(value / gridDbu) * gridDbu;
+  return roundToGridDbu(value, gridDbu);
+}
+
+export function collectSnapCandidates(
+  cell: Cell,
+  library: Library,
+  excludeShapeIds: ReadonlySet<string> = new Set(),
+): SnapCandidates {
+  const xEdges: number[] = [];
+  const yEdges: number[] = [];
+  const corners: Point[] = [];
+
+  for (const s of cell.shapes) {
+    if (excludeShapeIds.has(s.id)) continue;
+    const b = shapeBoundingBox(s);
+    xEdges.push(b.x1, b.x2, Math.round((b.x1 + b.x2) / 2));
+    yEdges.push(b.y1, b.y2, Math.round((b.y1 + b.y2) / 2));
+    corners.push(
+      { x: b.x1, y: b.y1 },
+      { x: b.x1, y: b.y2 },
+      { x: b.x2, y: b.y1 },
+      { x: b.x2, y: b.y2 },
+    );
+  }
+  for (const inst of cell.instances) {
+    const b = getInstanceWorldBBox(inst, library);
+    if (!b) continue;
+    xEdges.push(b.x1, b.x2);
+    yEdges.push(b.y1, b.y2);
+    corners.push(
+      { x: b.x1, y: b.y1 },
+      { x: b.x1, y: b.y2 },
+      { x: b.x2, y: b.y1 },
+      { x: b.x2, y: b.y2 },
+    );
+  }
+  return { xEdges, yEdges, corners };
 }
 
 export function snapPointWithGuides(
@@ -65,50 +105,8 @@ export function snapPointWithGuides(
   toleranceDbu: number,
   excludeShapeIds: ReadonlySet<string> = new Set(),
 ): SnapResult {
-  const xTargets: number[] = [];
-  const yTargets: number[] = [];
-
-  for (const s of cell.shapes) {
-    if (excludeShapeIds.has(s.id)) continue;
-    const b = shapeBoundingBox(s);
-    xTargets.push(b.x1, b.x2, Math.round((b.x1 + b.x2) / 2));
-    yTargets.push(b.y1, b.y2, Math.round((b.y1 + b.y2) / 2));
-  }
-  for (const inst of cell.instances) {
-    const b = getInstanceWorldBBox(inst, library);
-    if (!b) continue;
-    xTargets.push(b.x1, b.x2);
-    yTargets.push(b.y1, b.y2);
-  }
-
-  let bestX = snapToGrid(raw.x, gridDbu);
-  let bestDx = toleranceDbu + 1;
-  let snappedX = false;
-  for (const tx of xTargets) {
-    const d = Math.abs(raw.x - tx);
-    if (d <= toleranceDbu && d < bestDx) {
-      bestDx = d;
-      bestX = tx;
-      snappedX = true;
-    }
-  }
-
-  let bestY = snapToGrid(raw.y, gridDbu);
-  let bestDy = toleranceDbu + 1;
-  let snappedY = false;
-  for (const ty of yTargets) {
-    const d = Math.abs(raw.y - ty);
-    if (d <= toleranceDbu && d < bestDy) {
-      bestDy = d;
-      bestY = ty;
-      snappedY = true;
-    }
-  }
-
-  const guides: SnapGuide[] = [];
-  if (snappedX) guides.push({ axis: 'x', value: bestX });
-  if (snappedY) guides.push({ axis: 'y', value: bestY });
-  return { point: { x: bestX, y: bestY }, guides };
+  const candidates = collectSnapCandidates(cell, library, excludeShapeIds);
+  return snapPoint(raw, gridDbu, candidates, toleranceDbu, 1);
 }
 
 export function getInstanceWorldBBox(inst: Instance, library: Library): Rect | null {
@@ -144,7 +142,20 @@ export function hitTestShape(shape: Shape, p: Point, toleranceDbu = 0): boolean 
   };
   if (!rectContainsPoint(padded, p)) return false;
   if (shape.kind === 'rect') return true;
-  return polygonContainsPoint(shape.polygon, p);
+  if (polygonContainsPoint(shape.polygon, p)) return true;
+  if (toleranceDbu <= 0) return false;
+  const pts = shape.polygon.points;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    if (!a || !b) continue;
+    const minX = Math.min(a.x, b.x) - toleranceDbu;
+    const maxX = Math.max(a.x, b.x) + toleranceDbu;
+    const minY = Math.min(a.y, b.y) - toleranceDbu;
+    const maxY = Math.max(a.y, b.y) + toleranceDbu;
+    if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) return true;
+  }
+  return false;
 }
 
 export function hitTestCell(
@@ -159,7 +170,13 @@ export function hitTestCell(
     if (!port) continue;
     const layer = tech.layers[port.layer];
     if (!layer.visible || !layer.selectable) continue;
-    if (rectContainsPoint(port.rect, p)) return { kind: 'port', id: port.id };
+    const paddedPort: Rect = {
+      x1: port.rect.x1 - toleranceDbu,
+      y1: port.rect.y1 - toleranceDbu,
+      x2: port.rect.x2 + toleranceDbu,
+      y2: port.rect.y2 + toleranceDbu,
+    };
+    if (rectContainsPoint(paddedPort, p)) return { kind: 'port', id: port.id };
   }
 
   for (let i = cell.labels.length - 1; i >= 0; i--) {
@@ -186,7 +203,14 @@ export function hitTestCell(
     const inst = cell.instances[i];
     if (!inst) continue;
     const bbox = getInstanceWorldBBox(inst, library);
-    if (bbox && rectContainsPoint(bbox, p)) return { kind: 'instance', id: inst.id };
+    if (!bbox) continue;
+    const paddedInst: Rect = {
+      x1: bbox.x1 - toleranceDbu,
+      y1: bbox.y1 - toleranceDbu,
+      x2: bbox.x2 + toleranceDbu,
+      y2: bbox.y2 + toleranceDbu,
+    };
+    if (rectContainsPoint(paddedInst, p)) return { kind: 'instance', id: inst.id };
   }
   return null;
 }

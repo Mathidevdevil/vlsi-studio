@@ -78,9 +78,19 @@ export function AboutView() {
           <h2>All Phases Active (1–9)</h2>
         </div>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-          Layout Editor (.json / .mag / .gds), Worker DRC, Extractor, Schematic &amp; LVS, SPICE
-          with uPlot Waveforms, Three.js Device Physics &amp; 3D Stack, Yosys WASM RTL-to-GDS,
-          Unified Project Save/Load, Guided Tutorial, and Ctrl+K Command Palette are ready.
+          Layout Editor (.json / .mag / .gds / .cir), Worker DRC with Auto-Fix, Extractor &amp; LVS,
+          PCell Generator, Multi-PDK Decks (sky130A, gf180mcuD, SG13G2, FreePDK45, SCMOS), Schematic
+          Composer, SPICE Waveforms, Three.js 3D Silicon Stack, and 5-Step RTL-to-GDS with OpenLane
+          integration are ready.
+        </p>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="font-semibold">Acknowledgments</h2>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          Desktop-EDA workspace workflows, multi-PDK layer stacks, and starter template categories
+          were inspired by <strong>EEENHUB Open Web Labs (eeenhub.com/vlsi)</strong>, built from
+          scratch in original TypeScript as an educational workbench.
         </p>
       </section>
     </div>

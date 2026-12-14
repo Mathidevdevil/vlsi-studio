@@ -30,16 +30,19 @@ export function Layout3DStackView() {
   const library = useDesignStore((s) => s.library);
   const tech = useDesignStore((s) => s.tech);
   const activeCellName = useDesignStore((s) => s.activeCellName);
+  const [sliceAxis, setSliceAxis] = useState<'x' | 'y'>('x');
   const [sliceX, setSliceX] = useState(100);
   const [zBoost, setZBoost] = useState(2.0);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [isEmptyCell, setIsEmptyCell] = useState(false);
   const mountRef = useRef<HTMLDivElement>(null);
 
+  const sliceAxisRef = useRef(sliceAxis);
+  sliceAxisRef.current = sliceAxis;
   const sliceXRef = useRef(sliceX);
   sliceXRef.current = sliceX;
 
-  const boundsRef = useRef({ minX: -3.5, maxX: 3.5 });
+  const boundsRef = useRef({ minX: -3.5, maxX: 3.5, minZ: -3.5, maxZ: 3.5 });
   const slicePlaneRef = useRef(new THREE.Plane(new THREE.Vector3(-1, 0, 0), 100));
   const resetCamRef = useRef<(() => void) | null>(null);
 
@@ -76,6 +79,8 @@ export function Layout3DStackView() {
     boundsRef.current = {
       minX: (bbox.x1 - cx) * xzScale,
       maxX: (bbox.x2 - cx) * xzScale,
+      minZ: (bbox.y1 - cy) * xzScale,
+      maxZ: (bbox.y2 - cy) * xzScale,
     };
 
     const scene = new THREE.Scene();
@@ -233,15 +238,25 @@ export function Layout3DStackView() {
 
     let rafId = 0;
     const renderLoop = () => {
-      const { minX, maxX } = boundsRef.current;
+      const { minX, maxX, minZ, maxZ } = boundsRef.current;
       const pct = sliceXRef.current;
+      const axis = sliceAxisRef.current;
       if (pct >= 100) {
         slicePlaneRef.current.constant = 1000;
         sliceGuide.visible = false;
-      } else {
+      } else if (axis === 'x') {
+        slicePlaneRef.current.normal.set(-1, 0, 0);
         const cutX = minX + ((maxX - minX) * pct) / 100 + 0.04;
         slicePlaneRef.current.constant = cutX;
-        sliceGuide.position.x = cutX;
+        sliceGuide.rotation.y = 0;
+        sliceGuide.position.set(cutX, maxTopY / 2, 0);
+        sliceGuide.visible = true;
+      } else {
+        slicePlaneRef.current.normal.set(0, 0, -1);
+        const cutZ = minZ + ((maxZ - minZ) * pct) / 100 + 0.04;
+        slicePlaneRef.current.constant = cutZ;
+        sliceGuide.rotation.y = Math.PI / 2;
+        sliceGuide.position.set(0, maxTopY / 2, cutZ);
         sliceGuide.visible = true;
       }
       controls.update();
@@ -300,17 +315,28 @@ export function Layout3DStackView() {
             <input
               type="range"
               min={1}
-              max={5}
+              max={10}
               step={0.5}
               value={zBoost}
               onChange={(e) => {
                 setZBoost(Number(e.target.value));
               }}
-              className="w-28"
+              className="w-24"
             />
           </label>
+          <select
+            aria-label="Cross-section clip axis"
+            value={sliceAxis}
+            onChange={(e) => {
+              setSliceAxis(e.target.value as 'x' | 'y');
+            }}
+            className="rounded border border-slate-300 bg-transparent px-1.5 py-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-950"
+          >
+            <option value="x">Slice X</option>
+            <option value="y">Slice Y</option>
+          </select>
           <label className="flex items-center gap-2">
-            Slice Cut ({sliceX}%)
+            Cut ({sliceX}%)
             <input
               type="range"
               min={5}

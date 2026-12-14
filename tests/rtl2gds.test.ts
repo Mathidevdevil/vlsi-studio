@@ -1,9 +1,14 @@
+import {
+  createDefaultSchematicProject,
+  createEmptySchematicProject,
+} from '../src/schematic/defaults';
+import { BuiltInSpiceEngine } from '../src/spice/engine';
 import { describe, expect, it } from 'vitest';
 import { rectIntersects } from '../src/core';
 import { runPlaceAndRoute } from '../src/rtl2gds/pnr';
 import { buildSchematicFromRtl } from '../src/rtl2gds/rtlToSchematic';
 import { mapYosysJsonToNetlist, extractVerilogModuleNames } from '../src/rtl2gds/synth';
-import { createDefaultSchematicProject } from '../src/schematic/defaults';
+import { trySynthesizeFastVerilog } from '../src/rtl2gds/tsSynth';
 
 describe('RTL-to-GDS Place & Route (Phase 8)', () => {
   const sampleYosysJson = JSON.stringify({
@@ -88,5 +93,62 @@ describe('RTL-to-GDS Place & Route (Phase 8)', () => {
     expect(schSync.compiled.netlist.devices.length).toBeGreaterThan(10);
     expect(schSync.compiled.fullSpiceSimText).toContain('.subckt custom_alu');
     expect(schSync.compiled.ercIssues.filter((i) => i.severity === 'error')).toEqual([]);
+
+    const blankSchSync = buildSchematicFromRtl(netlist, createEmptySchematicProject());
+    expect(blankSchSync.compiled.netlist.devices.length).toBe(
+      schSync.compiled.netlist.devices.length,
+    );
+    const bodyLines = blankSchSync.compiled.fullSpiceSimText
+      .split('\n')
+      .filter((l) => /^M/i.test(l.trim()));
+    expect(bodyLines.length).toBe(blankSchSync.compiled.netlist.devices.length);
+    const simRes = new BuiltInSpiceEngine().simulate(blankSchSync.compiled.fullSpiceSimText);
+    expect(simRes.traces.some((t) => t.name === 'V(y1)')).toBe(true);
+  });
+
+  it('decomposes AOI3/OAI3 primitives into NAND2/NOR2/INV', () => {
+    const aoiJson = JSON.stringify({
+      modules: {
+        aoi_test: {
+          ports: {
+            a: { direction: 'input', bits: [2] },
+            b: { direction: 'input', bits: [3] },
+            c: { direction: 'input', bits: [4] },
+            y: { direction: 'output', bits: [5] },
+          },
+          cells: {
+            u1: { type: '$_AOI3_', connections: { A: [2], B: [3], C: [4], Y: [5] } },
+          },
+        },
+      },
+    });
+    const res = mapYosysJsonToNetlist(aoiJson);
+    expect(res.gates).toHaveLength(3);
+  });
+
+  it('synthesizes combinational, adder, MUX, and counter Verilog via zero-WASM tsSynth', () => {
+    const inv = trySynthesizeFastVerilog(
+      'module m_inv(input a, output y); assign y = ~a; endmodule',
+    );
+    expect(inv).not.toBeNull();
+    expect(inv?.gates.length).toBeGreaterThanOrEqual(1);
+
+    const alu = trySynthesizeFastVerilog(
+      'module risc_alu4(input wire [3:0] a, input wire [3:0] b, input wire op, output wire [3:0] y); assign y = op ? ~(a | b) : ~(a & b); endmodule',
+    );
+    expect(alu).not.toBeNull();
+    expect(alu?.ports.filter((p) => p.direction === 'output')).toHaveLength(4);
+
+    const cnt = trySynthesizeFastVerilog(
+      "module counter2(input clk, input rst, output reg [1:0] q); always @(posedge clk) if (rst) q <= 2'b00; else q <= q + 2'b01; endmodule",
+    );
+    expect(cnt).not.toBeNull();
+    expect(cnt?.cellCounts.DFF).toBe(2);
+
+    const add = trySynthesizeFastVerilog(
+      'module add4(input [3:0] a, input [3:0] b, output [3:0] s); assign s = a + b; endmodule',
+    );
+    expect(add).not.toBeNull();
+    expect(add?.gates.length).toBeGreaterThan(4);
   });
 });

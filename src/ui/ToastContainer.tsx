@@ -11,7 +11,7 @@ export function ToastContainer() {
     <div
       aria-live="polite"
       aria-label="Notifications"
-      className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2"
+      className="fixed bottom-8 right-3 z-50 flex max-w-sm flex-col gap-1.5"
     >
       {toasts.map((t) => (
         <div

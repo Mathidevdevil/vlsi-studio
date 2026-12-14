@@ -38,6 +38,8 @@ export function mapYosysCell(
   const c = connections;
   const A = resolveBit(c.A?.[0]);
   const B = resolveBit(c.B?.[0]);
+  const C = resolveBit(c.C?.[0]);
+  const D = resolveBit(c.D?.[0]);
   const S = resolveBit(c.S?.[0]);
   const Y = resolveBit(c.Y?.[0]);
 
@@ -103,16 +105,48 @@ export function mapYosysCell(
       nand(p1, p2, mx);
       inv(mx, Y);
     }
+  } else if (type === '$_AOI3_' || type === '$_OAI3_' || type === '$_AOI4_' || type === '$_OAI4_') {
+    // Compound AOI/OAI cells decomposed strictly into NAND2/NOR2/INV
+    const isAoi = type.startsWith('$_AOI');
+    const hasD = type.endsWith('4_');
+    const ab = `ao_${nextSeq()}`;
+    const nab = `ao_${nextSeq()}`;
+    if (isAoi) {
+      nand(A, B, nab);
+      inv(nab, ab);
+      if (hasD) {
+        const cd = `ao_${nextSeq()}`;
+        const ncd = `ao_${nextSeq()}`;
+        nand(C, D, ncd);
+        inv(ncd, cd);
+        nor(ab, cd, Y);
+      } else {
+        nor(ab, C, Y);
+      }
+    } else {
+      nor(A, B, nab);
+      inv(nab, ab);
+      if (hasD) {
+        const cd = `ao_${nextSeq()}`;
+        const ncd = `ao_${nextSeq()}`;
+        nor(C, D, ncd);
+        inv(ncd, cd);
+        nand(ab, cd, Y);
+      } else {
+        nand(ab, C, Y);
+      }
+    }
   } else if (
     type.startsWith('$_DFF_') ||
     type.startsWith('$_SDFF_') ||
     type.startsWith('$_ADFF_') ||
     type.startsWith('$_DFFE_') ||
+    type.startsWith('$_DLATCH_') ||
     type === 'DFF'
   ) {
     push('DFF', {
       D: resolveBit(c.D?.[0]),
-      CLK: resolveBit(c.C?.[0] ?? c.CLK?.[0]),
+      CLK: resolveBit(c.C?.[0] ?? c.CLK?.[0] ?? c.E?.[0]),
       Q: resolveBit(c.Q?.[0]),
     });
   }

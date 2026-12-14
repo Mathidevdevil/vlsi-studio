@@ -19,7 +19,7 @@ import {
   type SelectionItem,
 } from './operations';
 import type { ActiveDrawPreview } from './renderer';
-import { screenToWorldRect, type ScreenSize, type Viewport } from './viewport';
+import { pan, screenToWorldRect, type ScreenSize, type Viewport } from './viewport';
 
 export interface DragState {
   mode: 'pan' | 'rubberband' | 'rect' | 'move' | 'ruler' | 'stretch';
@@ -91,13 +91,7 @@ export function computeDragPreview(
   setViewport: (vp: Viewport) => void,
 ): ActiveDrawPreview | null {
   if (drag.mode === 'pan' && drag.startViewport) {
-    const dxPx = sx - drag.startScreen.x;
-    const dyPx = sy - drag.startScreen.y;
-    setViewport({
-      scale: drag.startViewport.scale,
-      centerX: drag.startViewport.centerX - dxPx / drag.startViewport.scale,
-      centerY: drag.startViewport.centerY + dyPx / drag.startViewport.scale,
-    });
+    setViewport(pan(drag.startViewport, sx - drag.startScreen.x, sy - drag.startScreen.y));
     return null;
   }
   if (drag.mode === 'rect') {

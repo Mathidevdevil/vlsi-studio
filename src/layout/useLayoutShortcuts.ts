@@ -4,8 +4,11 @@ import {
   cutSelection,
   deleteSelection,
   duplicateSelection,
+  mergeSelectedSameLayer,
   pasteClipboard,
 } from './actions';
+import { useDesignStore } from '../store/designStore';
+import { getPdkById } from '../data/pdks';
 import { useLayoutStore } from './layoutStore';
 
 interface UseLayoutShortcutsOptions {
@@ -51,20 +54,32 @@ export function useLayoutShortcuts({
         e.preventDefault();
         duplicateSelection();
       } else if (!mod) {
-        if (k === 'v') setTool('select');
-        else if (k === 'm') setTool('move');
-        else if (k === 'r') setTool('rect');
-        else if (k === 'p') setTool('polygon');
+        if (k === 's' || k === 'v') setTool('select');
+        else if (k === 'd') setTool('rect');
         else if (k === 'w') setTool('path');
-        else if (k === 't' || k === 'l') setTool('label');
-        else if (k === 'k') setTool('ruler');
-        else if (k === 's') setTool('stretch');
+        else if (k === 'o') setTool('via');
+        else if (k === 'e') setTool('erase');
+        else if (k === 'c') setTool('cut');
+        else if (k === 'l' || k === 't') setTool('label');
+        else if (k === 'p') setTool('probe');
+        else if (k === 'r' || k === 'k') setTool('ruler');
+        else if (k === 'm') mergeSelectedSameLayer();
         else if (k === 'f') onFitView();
+        else if (k === 'z') useDesignStore.getState().toggleZenMode();
         else if (e.key === '?') setShowShortcutsModal(true);
         else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelection();
         else if (e.key === 'Escape') {
           onCancelDraw();
           setPlacingCellName(null);
+          if (useDesignStore.getState().zenMode) {
+            useDesignStore.getState().setZenMode(false);
+          }
+        } else {
+          const pdk = getPdkById(useDesignStore.getState().pdkId);
+          const match = pdk.layers.find((lay) => lay.hotkey.toLowerCase() === k);
+          if (match) {
+            useLayoutStore.getState().setActiveLayer(match.id);
+          }
         }
       }
     };
