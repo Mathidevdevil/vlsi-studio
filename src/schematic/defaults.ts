@@ -1,5 +1,20 @@
 import type { SchematicProject } from './types';
 
+export function createEmptySchematicProject(): SchematicProject {
+  return {
+    activeSheetName: 'TOP',
+    customSymbols: {},
+    sheets: {
+      TOP: {
+        name: 'TOP',
+        instances: [],
+        wires: [],
+        labels: [],
+      },
+    },
+  };
+}
+
 export function createDefaultSchematicProject(): SchematicProject {
   return {
     activeSheetName: 'INV',

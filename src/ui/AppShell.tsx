@@ -33,11 +33,11 @@ import { ToastContainer } from './ToastContainer';
 import { useToastStore } from './toastStore';
 
 const TABS: ReadonlyArray<{ id: StudioTab; label: string; icon: typeof Layers }> = [
+  { id: 'rtl2gds', label: 'RTL to GDS', icon: Workflow },
   { id: 'layout', label: 'Layout', icon: Layers },
   { id: 'schematic', label: 'Schematic', icon: Share2 },
   { id: 'simulate', label: 'Simulate', icon: Activity },
   { id: 'physics', label: 'Physics', icon: Cpu },
-  { id: 'rtl2gds', label: 'RTL to GDS', icon: Workflow },
   { id: 'docs', label: 'Docs', icon: BookOpen },
   { id: 'about', label: 'About', icon: Info },
 ];

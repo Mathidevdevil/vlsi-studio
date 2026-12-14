@@ -294,3 +294,25 @@ export function createDefaultLibrary(): Library {
     },
   };
 }
+
+/** Clean startup library with standard-cell templates available and an empty TOP cell. */
+export function createBlankStartupLibrary(): Library {
+  const base = createDefaultLibrary();
+  const emptyTop: Cell = {
+    name: 'TOP',
+    shapes: [],
+    instances: [],
+    labels: [],
+    ports: [],
+    revision: 0,
+  };
+  return {
+    ...base,
+    name: 'Workspace_180nm',
+    topCellName: 'TOP',
+    cells: {
+      ...base.cells,
+      TOP: emptyTop,
+    },
+  };
+}

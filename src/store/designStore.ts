@@ -4,6 +4,7 @@ import {
   FlattenCache,
   SetTopCellCommand,
   UndoStack,
+  createBlankStartupLibrary,
   createDefaultLibrary,
   createEmptyCell,
   DEFAULT_TECH,
@@ -71,13 +72,13 @@ function syncHistoryFlags(): Pick<DesignStore, 'canUndo' | 'canRedo' | 'undoLabe
   };
 }
 
-const initialLibrary = createDefaultLibrary();
+const initialLibrary = createBlankStartupLibrary();
 
 export const useDesignStore = create<DesignStore>((set, get) => ({
   library: initialLibrary,
   tech: DEFAULT_TECH,
   activeCellName: initialLibrary.topCellName,
-  activeTab: 'layout',
+  activeTab: 'rtl2gds',
   physicsSubTab: 'mosfet',
   theme: 'dark',
   coordUnit: 'um',

@@ -221,10 +221,12 @@ export function Rtl2GdsView() {
                 setExampleId(ex.id);
                 setVerilog(ex.code);
                 setTopModule(ex.topModule);
+                setErrorMsg(null);
               }
             }}
             className="rounded border border-slate-300 bg-transparent px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
           >
+            <option value="">Load example (optional)...</option>
             {VERILOG_EXAMPLES.map((ex) => (
               <option key={ex.id} value={ex.id}>
                 {ex.name}
@@ -289,10 +291,11 @@ export function Rtl2GdsView() {
 
         <button
           type="button"
+          disabled={!verilog.trim()}
           onClick={() => {
             void runFlow();
           }}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Play className="h-3.5 w-3.5" />
           Run RTL to GDS Flow

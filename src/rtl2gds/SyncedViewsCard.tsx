@@ -1,5 +1,6 @@
 import { Activity, CheckCircle2, Cpu, Download, Layers, Share2 } from 'lucide-react';
 import { useDesignStore } from '../store/designStore';
+import { RtlOutputPreviews } from './RtlOutputPreviews';
 import type { SyncSummary } from './rtl2gdsStore';
 import type { PnrResult, SynthesizedNetlist } from './types';
 
@@ -114,6 +115,14 @@ export function SyncedViewsCard({
           </div>
         </div>
       )}
+
+      <RtlOutputPreviews
+        cellName={pnrRes.cell.name}
+        onOpenLayout={onOpenLayout}
+        onOpenSchematic={() => {
+          setActiveTab('schematic');
+        }}
+      />
     </div>
   );
 }

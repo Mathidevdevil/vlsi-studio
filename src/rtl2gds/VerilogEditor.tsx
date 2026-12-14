@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { EditorState } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { useDesignStore } from '../store/designStore';
@@ -26,6 +26,9 @@ export function VerilogEditor({ value, onChange }: VerilogEditorProps) {
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         ...(theme === 'dark' ? [oneDark] : []),
+        placeholder(
+          '// Enter Verilog RTL code here, e.g.\nmodule my_inv(input a, output y);\n  assign y = ~a;\nendmodule',
+        ),
         EditorView.lineWrapping,
         EditorView.updateListener.of((upd) => {
           if (upd.docChanged) onChangeRef.current(upd.state.doc.toString());

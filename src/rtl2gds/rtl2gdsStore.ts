@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { VERILOG_EXAMPLES } from './examples';
 import type { PnrResult, SynthesizedNetlist } from './types';
 
 export type StageStatus = 'idle' | 'running' | 'done' | 'error';
@@ -41,15 +40,13 @@ interface Rtl2GdsStore {
   setErrorMsg: (msg: string | null) => void;
 }
 
-const defaultEx = VERILOG_EXAMPLES[1] ?? VERILOG_EXAMPLES[0];
-
 export const useRtl2GdsStore = create<Rtl2GdsStore>((set) => ({
-  exampleId: defaultEx?.id ?? 'alu',
-  verilog: defaultEx?.code ?? '',
-  topModule: defaultEx?.topModule ?? 'alu2',
+  exampleId: '',
+  verilog: '',
+  topModule: '',
   backendUrl: '',
   autoSyncViews: true,
-  liveAutoRun: true,
+  liveAutoRun: false,
   stages: { synth: 'idle', pnr: 'idle', drc: 'idle' },
   synthRes: null,
   pnrRes: null,

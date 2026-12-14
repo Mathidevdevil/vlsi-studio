@@ -12,9 +12,7 @@ export function SimulateView() {
   const simulatorNetlist = useDesignStore((s) => s.simulatorNetlist);
   const setSimulatorNetlist = useDesignStore((s) => s.setSimulatorNetlist);
 
-  const [netlist, setNetlist] = useState<string>(
-    simulatorNetlist || SPICE_EXAMPLES[1]?.netlist || '',
-  );
+  const [netlist, setNetlist] = useState<string>(simulatorNetlist || '');
   const shortChannel = useSpiceUiStore((s) => s.shortChannel);
   const setShortChannel = useSpiceUiStore((s) => s.setShortChannel);
   const result = useSpiceUiStore((s) => s.lastResult);

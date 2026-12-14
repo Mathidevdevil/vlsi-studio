@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { castDraft, produce } from 'immer';
 import { SchematicUndoStack, type SchematicCommand } from './commands';
-import { createDefaultSchematicProject } from './defaults';
+import { createEmptySchematicProject } from './defaults';
 import type { SchematicProject, SchematicSheet, SymbolKind } from './types';
 
 export type SchematicTool = 'select' | 'wire' | 'label' | 'place';
@@ -31,7 +31,7 @@ export interface SchematicStore {
 const schUndoStack = new SchematicUndoStack();
 
 export const useSchematicStore = create<SchematicStore>((set, get) => ({
-  project: createDefaultSchematicProject(),
+  project: createEmptySchematicProject(),
   activeTool: 'select',
   placingKind: null,
   placingSubcktName: null,
