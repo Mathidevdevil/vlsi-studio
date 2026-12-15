@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Wand2, X } from 'lucide-react';
 import { AddInstanceCommand, CreateCellCommand, IDENTITY_TRANSFORM } from '../core';
 import { generateMosPcell } from '../engine/pcell';
@@ -28,6 +28,17 @@ export function PCellModal() {
   const [lLambda, setLLambda] = useState(2);
   const [fingers, setFingers] = useState(2);
   const [includeTap, setIncludeTap] = useState(true);
+
+  useEffect(() => {
+    if (!show) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShow(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [show, setShow]);
 
   if (!show) return null;
 

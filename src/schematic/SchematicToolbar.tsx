@@ -4,6 +4,7 @@ import {
   FilePlus2,
   FlipVertical,
   FolderOpen,
+  Maximize2,
   MousePointer,
   PlusSquare,
   Redo2,
@@ -27,6 +28,7 @@ interface SchematicToolbarProps {
   readonly onCopy: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
+  readonly onFitView: () => void;
   readonly onSelectSheet: (name: string) => void;
   readonly onNewSheet: () => void;
   readonly onCreateSymbol: () => void;
@@ -105,6 +107,14 @@ export function SchematicToolbar(props: SchematicToolbarProps) {
           className="rounded border border-slate-700 p-1 disabled:opacity-40"
         >
           <Redo2 className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={props.onFitView}
+          title="Fit schematic to view (F)"
+          className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 hover:bg-slate-800"
+        >
+          <Maximize2 className="h-3.5 w-3.5" /> Fit
         </button>
       </div>
 

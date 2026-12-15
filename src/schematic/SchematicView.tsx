@@ -1,24 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AddSchInstanceCmd,
-  AddSchLabelCmd,
-  AddWireCmd,
-  CreateSymbolDefCmd,
-  DeleteSchItemsCmd,
-  UpdateSchInstanceCmd,
-} from './commands';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { wheelZoomFactor } from '../layout/viewport';
+import { CreateSymbolDefCmd } from './commands';
 import { compileSchematicSheet, computeWireJunctions } from './netlister';
 import { SchematicInspector } from './SchematicInspector';
 import { SchematicPalette } from './SchematicPalette';
+import {
+  IDLE_SCH_INTERACTION,
+  applySchTransformOp,
+  commitSchPointerUp,
+  downloadSchematicJson,
+  processSchPointerDown,
+  type SchInteraction,
+} from './schematicPointer';
 import { SchematicSvgCanvas } from './SchematicSvgCanvas';
-import { useSchematicStore } from './schematicStore';
+import { useSchematicStore, type SchematicTool } from './schematicStore';
 import { SchematicToolbar } from './SchematicToolbar';
-import { SCHEMATIC_GRID, defaultPropertiesForKind } from './symbols';
-import type { SchematicInstance, SchematicProject, SymbolKind } from './types';
-
-let schIdSeq = 0;
-const nextSchId = (p: string) => `${p}_${Date.now().toString(36)}_${++schIdSeq}`;
-const snapSch = (v: number) => Math.round(v / SCHEMATIC_GRID) * SCHEMATIC_GRID;
+import { SCHEMATIC_GRID } from './symbols';
+import type { SchematicProject, SchematicSheet } from './types';
+import { useSchematicShortcuts } from './useSchematicShortcuts';
+import {
+  fitSchematicCamera,
+  schScreenToWorld,
+  zoomSchematicCameraAt,
+  type SampledSchPoint,
+  type SchRect,
+  type SchScreenSize,
+  type SchematicCamera,
+} from './viewport';
 
 export function SchematicView() {
   const project = useSchematicStore((s) => s.project);
@@ -27,6 +35,7 @@ export function SchematicView() {
   const placingSubcktName = useSchematicStore((s) => s.placingSubcktName);
   const selectedIds = useSchematicStore((s) => s.selectedIds);
   const highlightedNet = useSchematicStore((s) => s.highlightedNet);
+  const fitRequestCount = useSchematicStore((s) => s.fitRequestCount);
   const canUndo = useSchematicStore((s) => s.canUndo);
   const canRedo = useSchematicStore((s) => s.canRedo);
 
@@ -35,194 +44,215 @@ export function SchematicView() {
   const setActiveSheet = useSchematicStore((s) => s.setActiveSheet);
   const createSheet = useSchematicStore((s) => s.createSheet);
   const setSelectedIds = useSchematicStore((s) => s.setSelectedIds);
+  const requestFitToView = useSchematicStore((s) => s.requestFitToView);
   const executeCommand = useSchematicStore((s) => s.executeCommand);
   const undo = useSchematicStore((s) => s.undo);
   const redo = useSchematicStore((s) => s.redo);
   const loadProject = useSchematicStore((s) => s.loadProject);
 
-  const [pan, setPan] = useState({ x: 0, y: 0, zoom: 1 });
-  const [wireStart, setWireStart] = useState<{ x: number; y: number } | null>(null);
-  const [cursorPt, setCursorPt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [dragOffset, setDragOffset] = useState<{ id: string; x: number; y: number } | null>(null);
-  const dragRef = useRef<{
-    kind: 'pan' | 'move';
-    startClient: { x: number; y: number };
-    origPan?: { x: number; y: number };
-    instOrig?: SchematicInstance;
-  } | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const sizeRef = useRef<SchScreenSize>({ width: 800, height: 600 });
+  const cameraRef = useRef<SchematicCamera>({ panX: 0, panY: 0, zoom: 1 });
+  const interactionRef = useRef<SchInteraction>(IDLE_SCH_INTERACTION);
+  const activeToolRef = useRef<SchematicTool>(activeTool);
+  activeToolRef.current = activeTool;
+  const wireStartRef = useRef<{ x: number; y: number } | null>(null);
+  const spaceDownRef = useRef(false);
 
   const sheet = project.sheets[project.activeSheetName];
+  const sheetRef = useRef<SchematicSheet | undefined>(sheet);
+  sheetRef.current = sheet;
+  const projectRef = useRef<SchematicProject>(project);
+  projectRef.current = project;
+
+  const [camera, setCamera] = useState<SchematicCamera>(cameraRef.current);
+  const [wireStart, setWireStart] = useState<{ x: number; y: number } | null>(null);
+  const [cursorPt, setCursorPt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [cursorVisible, setCursorVisible] = useState(false);
+  const [movingPositions, setMovingPositions] = useState<Record<string, { x: number; y: number }>>(
+    {},
+  );
+  const [marqueeRect, setMarqueeRect] = useState<SchRect | null>(null);
+  const [spaceDown, setSpaceDown] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+
   const junctions = useMemo(() => (sheet ? computeWireJunctions(sheet) : []), [sheet]);
   const compiled = useMemo(
     () => (sheet ? compileSchematicSheet(project, sheet.name) : null),
     [project, sheet],
   );
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
-      if (e.key === 'Escape') {
-        setWireStart(null);
-        setTool('select');
-      } else if (e.key.toLowerCase() === 'r' && sheet && selectedIds.length > 0) {
-        e.preventDefault();
-        for (const id of selectedIds) {
-          const inst = sheet.instances.find((i) => i.id === id);
-          if (inst) {
-            executeCommand(
-              new UpdateSchInstanceCmd(sheet.name, {
-                ...inst,
-                rotation: ((inst.rotation + 90) % 360) as 0 | 90 | 180 | 270,
-              }),
-            );
-          }
-        }
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && sheet && selectedIds.length > 0) {
-        e.preventDefault();
-        executeCommand(new DeleteSchItemsCmd(sheet.name, new Set(selectedIds)));
-        setSelectedIds([]);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [executeCommand, selectedIds, setSelectedIds, setTool, sheet]);
+  const applyCamera = useCallback((next: SchematicCamera) => {
+    cameraRef.current = next;
+    setCamera(next);
+  }, []);
 
-  const toWorld = (e: React.MouseEvent<SVGSVGElement>): { x: number; y: number } => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return {
-      x: snapSch((e.clientX - rect.left - pan.x) / pan.zoom),
-      y: snapSch((e.clientY - rect.top - pan.y) / pan.zoom),
-    };
+  const fitToView = useCallback(() => {
+    applyCamera(fitSchematicCamera(sheetRef.current, sizeRef.current));
+  }, [applyCamera]);
+
+  const handleContainerResize = useCallback(
+    (next: SchScreenSize) => {
+      const wasZero = sizeRef.current.width <= 1 || sizeRef.current.height <= 1;
+      sizeRef.current = next;
+      if (wasZero) applyCamera(fitSchematicCamera(sheetRef.current, next));
+    },
+    [applyCamera],
+  );
+
+  useEffect(() => {
+    fitToView();
+  }, [fitRequestCount, project.activeSheetName, fitToView]);
+
+  const screenToWorld = useCallback(
+    (clientX: number, clientY: number, camOverride?: SchematicCamera): SampledSchPoint => {
+      const rect = svgRef.current?.getBoundingClientRect();
+      const cssX = rect ? clientX - rect.left : clientX;
+      const cssY = rect ? clientY - rect.top : clientY;
+      const cam = camOverride ?? cameraRef.current;
+      return { cssX, cssY, ...schScreenToWorld(cam, cssX, cssY, SCHEMATIC_GRID) };
+    },
+    [],
+  );
+
+  const onSpaceChange = useCallback((down: boolean) => {
+    spaceDownRef.current = down;
+    setSpaceDown(down);
+  }, []);
+
+  const onEscape = useCallback(() => {
+    wireStartRef.current = null;
+    interactionRef.current = IDLE_SCH_INTERACTION;
+    setWireStart(null);
+    setMovingPositions({});
+    setMarqueeRect(null);
+    setIsPanning(false);
+  }, []);
+
+  useSchematicShortcuts({
+    sheet,
+    selectedIds,
+    onSpaceChange,
+    onEscape,
+    onFitView: fitToView,
+    setTool,
+    setSelectedIds,
+    executeCommand,
+  });
+
+  const handleWheelZoom = useCallback(
+    (cssX: number, cssY: number, deltaY: number, deltaMode: number, ctrlKey: boolean) => {
+      const next = zoomSchematicCameraAt(
+        cameraRef.current,
+        cssX,
+        cssY,
+        wheelZoomFactor(deltaY, deltaMode, ctrlKey),
+      );
+      applyCamera(next);
+      const sampled = schScreenToWorld(next, cssX, cssY, SCHEMATIC_GRID);
+      setCursorPt({ x: sampled.x, y: sampled.y });
+    },
+    [applyCamera],
+  );
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    const curSheet = sheetRef.current;
+    if (!curSheet) return;
+    const pt = screenToWorld(e.clientX, e.clientY);
+    setCursorVisible(true);
+    setCursorPt({ x: pt.x, y: pt.y });
+
+    const outcome = processSchPointerDown({
+      button: e.button,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+      spaceDown: spaceDownRef.current,
+      pt,
+      camera: cameraRef.current,
+      tool: activeToolRef.current,
+      placingKind,
+      placingSubcktName,
+      sheet: curSheet,
+      project: projectRef.current,
+      selectedIds: useSchematicStore.getState().selectedIds,
+      wireStart: wireStartRef.current,
+      setTool,
+      setSelectedIds,
+      executeCommand,
+    });
+    interactionRef.current = outcome.interaction;
+    setIsPanning(outcome.isPanning);
+    if (outcome.nextWireStart !== undefined) {
+      wireStartRef.current = outcome.nextWireStart;
+      setWireStart(outcome.nextWireStart);
+    }
+    if (outcome.nextMarquee !== undefined) setMarqueeRect(outcome.nextMarquee);
+    if (outcome.capture) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic pointer events without an active hardware pointer
+      }
+    }
   };
 
-  const onSvgMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!sheet) return;
-    if (e.button === 1 || e.altKey) {
-      dragRef.current = {
-        kind: 'pan',
-        startClient: { x: e.clientX, y: e.clientY },
-        origPan: { x: pan.x, y: pan.y },
-      };
-      return;
-    }
-    const pt = toWorld(e);
-
-    if (activeTool === 'place' && placingKind) {
-      const prefixMap: Record<SymbolKind, string> = {
-        nmos: 'M',
-        pmos: 'M',
-        res: 'R',
-        cap: 'C',
-        ind: 'L',
-        vsrc: 'V',
-        isrc: 'I',
-        diode: 'D',
-        gnd: 'GND',
-        vdd: 'VDD',
-        port: 'P',
-        subckt: 'X',
-      };
-      executeCommand(
-        new AddSchInstanceCmd(sheet.name, {
-          id: nextSchId('si'),
-          refDes: `${prefixMap[placingKind]}${sheet.instances.length + 1}`,
-          kind: placingKind,
-          x: pt.x,
-          y: pt.y,
-          rotation: 0,
-          mirrorX: false,
-          properties: defaultPropertiesForKind(placingKind),
-          ...(placingSubcktName ? { subcktName: placingSubcktName } : {}),
-        }),
-      );
-      setTool('select');
-      return;
-    }
-
-    if (activeTool === 'label') {
-      const name = window.prompt('Net label name:', 'NET1');
-      if (name && name.trim()) {
-        executeCommand(
-          new AddSchLabelCmd(sheet.name, {
-            id: nextSchId('sl'),
-            x: pt.x,
-            y: pt.y,
-            name: name.trim(),
-          }),
-        );
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const pt = screenToWorld(e.clientX, e.clientY);
+    setCursorVisible(true);
+    setCursorPt({ x: pt.x, y: pt.y });
+    const drag = interactionRef.current;
+    if (drag.mode === 'panning') {
+      applyCamera({
+        panX: drag.startCam.panX + (pt.cssX - drag.startCss.x),
+        panY: drag.startCam.panY + (pt.cssY - drag.startCss.y),
+        zoom: drag.startCam.zoom,
+      });
+    } else if (drag.mode === 'moving') {
+      const dx = pt.x - drag.startWorld.x;
+      const dy = pt.y - drag.startWorld.y;
+      const nextPos: Record<string, { x: number; y: number }> = {};
+      for (const inst of drag.initialInstances) {
+        nextPos[inst.id] = { x: inst.x + dx, y: inst.y + dy };
       }
-      return;
+      setMovingPositions(nextPos);
+    } else if (drag.mode === 'marquee') {
+      setMarqueeRect({ x1: drag.startRaw.x, y1: drag.startRaw.y, x2: pt.rawX, y2: pt.rawY });
     }
+  };
 
-    if (activeTool === 'wire') {
-      if (!wireStart) {
-        setWireStart(pt);
-      } else {
-        if (wireStart.x !== pt.x && wireStart.y !== pt.y) {
-          executeCommand(
-            new AddWireCmd(sheet.name, {
-              id: nextSchId('w'),
-              x1: wireStart.x,
-              y1: wireStart.y,
-              x2: pt.x,
-              y2: wireStart.y,
-            }),
-          );
-          executeCommand(
-            new AddWireCmd(sheet.name, {
-              id: nextSchId('w'),
-              x1: pt.x,
-              y1: wireStart.y,
-              x2: pt.x,
-              y2: pt.y,
-            }),
-          );
-        } else if (wireStart.x !== pt.x || wireStart.y !== pt.y) {
-          executeCommand(
-            new AddWireCmd(sheet.name, {
-              id: nextSchId('w'),
-              x1: wireStart.x,
-              y1: wireStart.y,
-              x2: pt.x,
-              y2: pt.y,
-            }),
-          );
-        }
-        setWireStart(null);
+  const endPointerInteraction = (e: React.PointerEvent<SVGSVGElement>, commit: boolean) => {
+    const drag = interactionRef.current;
+    const pt = drag.mode !== 'idle' && commit ? screenToWorld(e.clientX, e.clientY) : null;
+    interactionRef.current = IDLE_SCH_INTERACTION;
+    setIsPanning(false);
+    setMovingPositions({});
+    setMarqueeRect(null);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
       }
-      return;
+    } catch {
+      // Ignore if pointer was not captured
     }
-
-    setSelectedIds([]);
+    const curSheet = sheetRef.current;
+    if (!curSheet || !pt) return;
+    const res = commitSchPointerUp(
+      drag,
+      pt,
+      e.shiftKey,
+      curSheet,
+      useSchematicStore.getState().selectedIds,
+      executeCommand,
+      setSelectedIds,
+    );
+    if (res.clearWire) {
+      wireStartRef.current = null;
+      setWireStart(null);
+    }
   };
 
   const rotateOrMirrorSelected = (op: 'rotate' | 'mirror' | 'copy') => {
-    if (!sheet) return;
-    const inst = sheet.instances.find((i) => selectedIds.includes(i.id));
-    if (!inst) return;
-    if (op === 'rotate') {
-      const nextRot = ((inst.rotation + 90) % 360) as 0 | 90 | 180 | 270;
-      executeCommand(
-        new UpdateSchInstanceCmd(sheet.name, { ...inst, rotation: nextRot }, 'Rotate symbol'),
-      );
-    } else if (op === 'mirror') {
-      executeCommand(
-        new UpdateSchInstanceCmd(sheet.name, { ...inst, mirrorX: !inst.mirrorX }, 'Mirror symbol'),
-      );
-    } else {
-      executeCommand(
-        new AddSchInstanceCmd(sheet.name, {
-          ...inst,
-          id: nextSchId('si'),
-          refDes: `${inst.refDes}_c`,
-          x: inst.x + 40,
-          y: inst.y + 40,
-        }),
-      );
-    }
+    if (sheet) applySchTransformOp(sheet, selectedIds, op, executeCommand);
   };
 
   const createSymbolFromCurrent = () => {
@@ -236,16 +266,6 @@ export function SchematicView() {
     executeCommand(new CreateSymbolDefCmd({ name: sheet.name, pins, sheetName: sheet.name }));
   };
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${project.activeSheetName}.sch.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const importJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -255,7 +275,7 @@ export function SchematicView() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-52px)] flex-col overflow-hidden">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <SchematicToolbar
         project={project}
         activeTool={activeTool}
@@ -263,6 +283,7 @@ export function SchematicView() {
         canRedo={canRedo}
         onSetTool={setTool}
         onClearWire={() => {
+          wireStartRef.current = null;
           setWireStart(null);
         }}
         onRotate={() => {
@@ -276,13 +297,19 @@ export function SchematicView() {
         }}
         onUndo={undo}
         onRedo={redo}
+        onFitView={() => {
+          fitToView();
+          requestFitToView();
+        }}
         onSelectSheet={setActiveSheet}
         onNewSheet={() => {
           const nm = window.prompt('New sheet name:', 'MY_CELL');
           if (nm) createSheet(nm);
         }}
         onCreateSymbol={createSymbolFromCurrent}
-        onExportJson={exportJson}
+        onExportJson={() => {
+          downloadSchematicJson(project);
+        }}
         onImportJson={(e) => {
           void importJson(e);
         }}
@@ -303,67 +330,37 @@ export function SchematicView() {
           highlightedNet={highlightedNet}
           wireNetMap={compiled?.wireNetMap ?? {}}
           junctions={junctions}
-          pan={pan}
+          camera={camera}
           wireStart={wireStart}
           cursorPt={cursorPt}
-          dragOffset={dragOffset}
-          onSvgMouseDown={onSvgMouseDown}
-          onSvgMouseMove={(e) => {
-            setCursorPt(toWorld(e));
-            const drag = dragRef.current;
-            if (!drag) return;
-            if (drag.kind === 'pan' && drag.origPan) {
-              setPan({
-                ...pan,
-                x: drag.origPan.x + (e.clientX - drag.startClient.x),
-                y: drag.origPan.y + (e.clientY - drag.startClient.y),
-              });
-            } else if (drag.kind === 'move' && drag.instOrig) {
-              const dx = snapSch((e.clientX - drag.startClient.x) / pan.zoom);
-              const dy = snapSch((e.clientY - drag.startClient.y) / pan.zoom);
-              setDragOffset({
-                id: drag.instOrig.id,
-                x: drag.instOrig.x + dx,
-                y: drag.instOrig.y + dy,
-              });
+          cursorVisible={cursorVisible}
+          movingPositions={movingPositions}
+          marqueeRect={marqueeRect}
+          spaceDown={spaceDown}
+          isPanning={isPanning}
+          onSvgRef={(el) => {
+            svgRef.current = el;
+          }}
+          onContainerResize={handleContainerResize}
+          onWheelZoom={handleWheelZoom}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={(e) => {
+            endPointerInteraction(e, true);
+          }}
+          onPointerCancel={(e) => {
+            endPointerInteraction(e, false);
+          }}
+          onLostPointerCapture={() => {
+            if (interactionRef.current.mode !== 'idle') {
+              interactionRef.current = IDLE_SCH_INTERACTION;
+              setIsPanning(false);
+              setMovingPositions({});
+              setMarqueeRect(null);
             }
           }}
-          onSvgMouseUp={() => {
-            const drag = dragRef.current;
-            dragRef.current = null;
-            if (drag?.kind === 'move' && drag.instOrig && dragOffset && sheet) {
-              if (dragOffset.x !== drag.instOrig.x || dragOffset.y !== drag.instOrig.y) {
-                executeCommand(
-                  new UpdateSchInstanceCmd(sheet.name, {
-                    ...drag.instOrig,
-                    x: dragOffset.x,
-                    y: dragOffset.y,
-                  }),
-                );
-              }
-            }
-            setDragOffset(null);
-          }}
-          onSvgWheel={(e) => {
-            setPan((p) => ({
-              ...p,
-              zoom: Math.max(0.4, Math.min(3, p.zoom * (e.deltaY < 0 ? 1.1 : 0.9))),
-            }));
-          }}
-          onSelectWireOrLabel={(id) => {
-            setSelectedIds([id]);
-          }}
-          onStartMoveInstance={(e, inst) => {
-            if (activeTool === 'wire' || activeTool === 'label' || activeTool === 'place') {
-              return;
-            }
-            e.stopPropagation();
-            setSelectedIds([inst.id]);
-            dragRef.current = {
-              kind: 'move',
-              startClient: { x: e.clientX, y: e.clientY },
-              instOrig: inst,
-            };
+          onPointerLeave={() => {
+            if (interactionRef.current.mode === 'idle') setCursorVisible(false);
           }}
         />
 

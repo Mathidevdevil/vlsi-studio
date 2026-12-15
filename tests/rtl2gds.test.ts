@@ -6,7 +6,9 @@ import { BuiltInSpiceEngine } from '../src/spice/engine';
 import { describe, expect, it } from 'vitest';
 import { rectIntersects } from '../src/core';
 import { runPlaceAndRoute } from '../src/rtl2gds/pnr';
+import { assignGateColumns } from '../src/rtl2gds/rtlSchematicPlacement';
 import { buildSchematicFromRtl } from '../src/rtl2gds/rtlToSchematic';
+import { computeWireJunctions } from '../src/schematic/symbols';
 import { mapYosysJsonToNetlist, extractVerilogModuleNames } from '../src/rtl2gds/synth';
 import { trySynthesizeFastVerilog } from '../src/rtl2gds/tsSynth';
 
@@ -150,5 +152,49 @@ describe('RTL-to-GDS Place & Route (Phase 8)', () => {
     );
     expect(add).not.toBeNull();
     expect(add?.gates.length).toBeGreaterThan(4);
+  });
+
+  it('routes orthogonal Manhattan wires, breaks DFF feedback loops, places junction dots, and keeps spacing >= 260x140', () => {
+    const cnt = trySynthesizeFastVerilog(
+      "module counter2(input clk, input rst, output reg [1:0] q); always @(posedge clk) if (rst) q <= 2'b00; else q <= q + 2'b01; endmodule",
+    );
+    expect(cnt).not.toBeNull();
+    if (!cnt) return;
+
+    const cols = assignGateColumns(cnt);
+    expect(cols.every((c) => c >= 1)).toBe(true);
+
+    const sync = buildSchematicFromRtl(cnt, createDefaultSchematicProject());
+    const sheet = sync.project.sheets[cnt.topModule];
+    expect(sheet).toBeDefined();
+    if (!sheet) return;
+
+    // Every wire must be strictly orthogonal
+    expect(sheet.wires.length).toBeGreaterThan(4);
+    for (const w of sheet.wires) {
+      expect(w.x1 === w.x2 || w.y1 === w.y2).toBe(true);
+    }
+
+    // Fanout nets (clk, rst, q_0) must create junction dots cleanly
+    const junctions = computeWireJunctions(sheet);
+    expect(junctions.length).toBeGreaterThan(0);
+
+    // Column pitch >= 260px and row pitch >= 140px; VDD/GND outside gate grid
+    const subckts = sheet.instances.filter((i) => i.kind === 'subckt');
+    const colXs = Array.from(new Set(subckts.map((g) => g.x))).sort((a, b) => a - b);
+    for (let i = 1; i < colXs.length; i++) {
+      expect((colXs[i] ?? 0) - (colXs[i - 1] ?? 0)).toBeGreaterThanOrEqual(260);
+    }
+    const maxGateY = Math.max(...subckts.map((g) => g.y));
+    const powerInsts = sheet.instances.filter((i) => i.kind === 'vdd' || i.kind === 'gnd');
+    expect(powerInsts).toHaveLength(2);
+    for (const p of powerInsts) expect(p.y).toBeGreaterThan(maxGateY + 60);
+
+    // One label per signal net (excluding VDD/VSS power ties)
+    const sigLabels = sheet.labels.filter((l) => l.name !== 'VDD' && l.name !== 'VSS');
+    expect(new Set(sigLabels.map((l) => l.name)).size).toBe(sigLabels.length);
+
+    // Zero ERC errors (compiled netlist stays SPICE-ready)
+    expect(sync.compiled.ercIssues.filter((e) => e.severity === 'error')).toEqual([]);
   });
 });

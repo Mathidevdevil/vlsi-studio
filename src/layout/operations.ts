@@ -132,8 +132,17 @@ export function getInstanceWorldBBox(inst: Instance, library: Library): Rect | n
   return boundingBoxOfRects(rects);
 }
 
+function normalizeRect(r: Rect): Rect {
+  return {
+    x1: Math.min(r.x1, r.x2),
+    y1: Math.min(r.y1, r.y2),
+    x2: Math.max(r.x1, r.x2),
+    y2: Math.max(r.y1, r.y2),
+  };
+}
+
 export function hitTestShape(shape: Shape, p: Point, toleranceDbu = 0): boolean {
-  const bbox = shapeBoundingBox(shape);
+  const bbox = normalizeRect(shapeBoundingBox(shape));
   const padded = {
     x1: bbox.x1 - toleranceDbu,
     y1: bbox.y1 - toleranceDbu,
@@ -170,29 +179,33 @@ export function hitTestCell(
     if (!port) continue;
     const layer = tech.layers[port.layer];
     if (!layer.visible || !layer.selectable) continue;
+    const nr = makeRect(port.rect.x1, port.rect.y1, port.rect.x2, port.rect.y2);
     const paddedPort: Rect = {
-      x1: port.rect.x1 - toleranceDbu,
-      y1: port.rect.y1 - toleranceDbu,
-      x2: port.rect.x2 + toleranceDbu,
-      y2: port.rect.y2 + toleranceDbu,
+      x1: nr.x1 - toleranceDbu,
+      y1: nr.y1 - toleranceDbu,
+      x2: nr.x2 + toleranceDbu,
+      y2: nr.y2 + toleranceDbu,
     };
     if (rectContainsPoint(paddedPort, p)) return { kind: 'port', id: port.id };
   }
 
-  for (let i = cell.labels.length - 1; i >= 0; i--) {
-    const lbl = cell.labels[i];
-    if (!lbl) continue;
-    if (
-      Math.abs(lbl.position.x - p.x) <= toleranceDbu * 3 &&
-      Math.abs(lbl.position.y - p.y) <= toleranceDbu * 3
-    ) {
-      return { kind: 'label', id: lbl.id };
+  const labelLayer = tech.layers.labels;
+  if (labelLayer.visible && labelLayer.selectable) {
+    for (let i = cell.labels.length - 1; i >= 0; i--) {
+      const lbl = cell.labels[i];
+      if (!lbl) continue;
+      if (
+        Math.abs(lbl.position.x - p.x) <= toleranceDbu * 3 &&
+        Math.abs(lbl.position.y - p.y) <= toleranceDbu * 3
+      ) {
+        return { kind: 'label', id: lbl.id };
+      }
     }
   }
 
-  const sortedShapes = [...cell.shapes].sort(
-    (a, b) => tech.layers[b.layer].drawingOrder - tech.layers[a.layer].drawingOrder,
-  );
+  const sortedShapes = [...cell.shapes]
+    .reverse()
+    .sort((a, b) => tech.layers[b.layer].drawingOrder - tech.layers[a.layer].drawingOrder);
   for (const shape of sortedShapes) {
     const layer = tech.layers[shape.layer];
     if (!layer.visible || !layer.selectable) continue;
@@ -229,18 +242,22 @@ export function selectByBox(
   for (const s of cell.shapes) {
     const layer = tech.layers[s.layer];
     if (!layer.visible || !layer.selectable) continue;
-    if (matches(shapeBoundingBox(s))) hits.push({ kind: 'shape', id: s.id });
+    if (matches(normalizeRect(shapeBoundingBox(s)))) hits.push({ kind: 'shape', id: s.id });
   }
   for (const inst of cell.instances) {
     const b = getInstanceWorldBBox(inst, library);
     if (b && matches(b)) hits.push({ kind: 'instance', id: inst.id });
   }
   for (const port of cell.ports) {
-    if (matches(port.rect)) hits.push({ kind: 'port', id: port.id });
+    const layer = tech.layers[port.layer];
+    if (!layer.visible || !layer.selectable) continue;
+    if (matches(normalizeRect(port.rect))) hits.push({ kind: 'port', id: port.id });
   }
-  for (const lbl of cell.labels) {
-    const ptRect = makeRect(lbl.position.x, lbl.position.y, lbl.position.x, lbl.position.y);
-    if (matches(ptRect)) hits.push({ kind: 'label', id: lbl.id });
+  if (tech.layers.labels.visible && tech.layers.labels.selectable) {
+    for (const lbl of cell.labels) {
+      const ptRect = makeRect(lbl.position.x, lbl.position.y, lbl.position.x, lbl.position.y);
+      if (matches(ptRect)) hits.push({ kind: 'label', id: lbl.id });
+    }
   }
   return hits;
 }
@@ -271,6 +288,56 @@ export function pathToRects(points: readonly Point[], widthDbu: number): Rect[] 
     }
   }
   return rects;
+}
+
+export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+export function getRectHandlePoints(
+  rect: Rect,
+): ReadonlyArray<{ handle: ResizeHandle; pt: Point }> {
+  const r = makeRect(rect.x1, rect.y1, rect.x2, rect.y2);
+  const cx = Math.round((r.x1 + r.x2) / 2);
+  const cy = Math.round((r.y1 + r.y2) / 2);
+  return [
+    { handle: 'nw', pt: { x: r.x1, y: r.y2 } },
+    { handle: 'ne', pt: { x: r.x2, y: r.y2 } },
+    { handle: 'se', pt: { x: r.x2, y: r.y1 } },
+    { handle: 'sw', pt: { x: r.x1, y: r.y1 } },
+    { handle: 'n', pt: { x: cx, y: r.y2 } },
+    { handle: 'e', pt: { x: r.x2, y: cy } },
+    { handle: 's', pt: { x: cx, y: r.y1 } },
+    { handle: 'w', pt: { x: r.x1, y: cy } },
+  ];
+}
+
+export function hitTestResizeHandle(
+  rect: Rect,
+  p: Point,
+  toleranceDbu: number,
+): ResizeHandle | null {
+  let best: ResizeHandle | null = null;
+  let bestDist = toleranceDbu;
+  for (const { handle, pt } of getRectHandlePoints(rect)) {
+    const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = handle;
+    }
+  }
+  return best;
+}
+
+export function computeResizedRect(initial: Rect, handle: ResizeHandle, target: Point): Rect {
+  const r = makeRect(initial.x1, initial.y1, initial.x2, initial.y2);
+  let x1 = r.x1;
+  let y1 = r.y1;
+  let x2 = r.x2;
+  let y2 = r.y2;
+  if (handle.includes('w')) x1 = target.x;
+  if (handle.includes('e')) x2 = target.x;
+  if (handle.includes('s')) y1 = target.y;
+  if (handle.includes('n')) y2 = target.y;
+  return makeRect(x1, y1, x2, y2);
 }
 
 export function polygonFromOrthogonalPoints(points: readonly Point[]): ManhattanPolygon | null {

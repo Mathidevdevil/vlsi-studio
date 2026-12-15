@@ -18,7 +18,12 @@ import {
   type Transform,
 } from '../core';
 import type { FillPattern, LayerId } from '../core/layers';
-import { getInstanceWorldBBox, type SelectionItem, type SnapGuide } from './operations';
+import {
+  getInstanceWorldBBox,
+  getRectHandlePoints,
+  type SelectionItem,
+  type SnapGuide,
+} from './operations';
 import {
   drawCursorCrosshair,
   drawEdgeRulerBars,
@@ -49,6 +54,7 @@ export interface RenderOptions {
   readonly tech: TechFile;
   readonly viewport: Viewport;
   readonly camera?: DbuCamera;
+  readonly dpr?: number;
   readonly size: ScreenSize;
   readonly theme: 'dark' | 'light';
   readonly canvasBg?: string;
@@ -210,11 +216,13 @@ function drawShapePath(
 export function renderLayoutCanvas(ctx: CanvasRenderingContext2D, opts: RenderOptions): void {
   const { cell, library, tech, size, theme } = opts;
   const isDark = theme === 'dark';
+  const dpr = opts.dpr ?? 1;
   const cam = opts.camera ?? viewportToDbuCamera(opts.viewport, size);
   const viewport = opts.camera ? dbuCameraToViewport(opts.camera, size) : opts.viewport;
 
-  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
+  ctx.save();
   ctx.fillStyle = opts.canvasBg ?? (isDark ? '#080A0F' : '#F8FAFC');
   ctx.fillRect(0, 0, size.width, size.height);
 
@@ -318,7 +326,7 @@ export function renderLayoutCanvas(ctx: CanvasRenderingContext2D, opts: RenderOp
     drawPreview(ctx, opts.preview, library, tech, viewport, size, opts.coordUnit);
   }
   if (opts.cursorWorld) {
-    drawCursorCrosshair(ctx, viewport, size, opts.cursorWorld, isDark);
+    drawCursorCrosshair(ctx, viewport, size, opts.cursorWorld, isDark, cam);
   }
   drawEdgeRulerBars(ctx, viewport, size, viewBounds, tech.lambdaNm, opts.coordUnit, isDark);
 
@@ -343,6 +351,18 @@ function drawSelections(
     ctx.beginPath();
     drawShapePath(ctx, s, vp, size);
     ctx.stroke();
+    if (selected.length === 1 && s.kind === 'rect') {
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#080a0f';
+      ctx.lineWidth = 1.25;
+      for (const { pt } of getRectHandlePoints(s.rect)) {
+        const hp = worldToScreen(vp, size, pt.x, pt.y);
+        ctx.fillRect(hp.x - 4, hp.y - 4, 8, 8);
+        ctx.strokeRect(hp.x - 4, hp.y - 4, 8, 8);
+      }
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+    }
   }
   for (const inst of cell.instances) {
     if (!selSet.has(`instance:${inst.id}`)) continue;

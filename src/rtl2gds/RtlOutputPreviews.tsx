@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Layers, Share2 } from 'lucide-react';
 import { flattenCell, shapeBoundingBox } from '../core';
+import { computeWireJunctions } from '../schematic/symbols';
 import { SymbolSvg } from '../schematic/SymbolSvg';
 import { useSchematicStore } from '../schematic/schematicStore';
 import { useDesignStore } from '../store/designStore';
@@ -137,13 +138,16 @@ export function RtlOutputPreviews({
               strokeWidth={2.2}
             />
           ))}
+          {schSheet &&
+            computeWireJunctions(schSheet).map((j, idx) => (
+              <circle key={`j_${idx}`} cx={j.x} cy={j.y} r={3.5} fill="#22c55e" />
+            ))}
           {schSheet?.instances.map((inst) => (
             <SymbolSvg
               key={inst.id}
               inst={inst}
               selected={false}
               customSymbols={project.customSymbols}
-              onMouseDown={() => {}}
             />
           ))}
         </svg>

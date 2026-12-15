@@ -1,5 +1,10 @@
-import { AddInstanceCommand, IDENTITY_TRANSFORM, makeTransform, type Point } from '../core';
-import { getStudioTheme } from '../data/themes';
+import {
+  AddInstanceCommand,
+  IDENTITY_TRANSFORM,
+  makeTransform,
+  type Point,
+  type Shape,
+} from '../core';
 import { sharedFlattenCache, useDesignStore } from '../store/designStore';
 import { nextLayoutId } from './actions';
 import {
@@ -8,12 +13,12 @@ import {
   finishDragInteraction,
   orthoSnapNextPoint,
   promptAndPlaceLabelOrPort,
-  tryStartStretchDrag,
+  tryStartResizeDrag,
   type DragState,
 } from './canvasPointerHandlers';
-import { useLayoutStore } from './layoutStore';
+import { useLayoutStore, type LayoutTool } from './layoutStore';
 import { collectSnapCandidates, hitTestCell, type SnapGuide } from './operations';
-import { renderLayoutCanvas, type ActiveDrawPreview } from './renderer';
+import type { ActiveDrawPreview } from './renderer';
 import { cutShapeAtPoint, eraseAtPoint, placeViaAtPoint, probeNetAtPoint } from './toolActions';
 import {
   dbuCameraToViewport,
@@ -25,13 +30,29 @@ import {
   type ScreenSize,
 } from './viewport';
 
-export function samplePointerCoords(
+export interface SampledPointer {
+  readonly sx: number;
+  readonly sy: number;
+  readonly curSize: ScreenSize;
+  readonly cam: DbuCamera;
+  readonly vp: ReturnType<typeof dbuCameraToViewport>;
+  readonly rawWorld: Point;
+  readonly floatWorld: Point;
+  readonly snapped: ReturnType<typeof snapPoint>;
+  readonly ds: ReturnType<typeof useDesignStore.getState>;
+  readonly ls: ReturnType<typeof useLayoutStore.getState>;
+  readonly curCell:
+    ReturnType<typeof useDesignStore.getState>['library']['cells'][string] | undefined;
+}
+
+export function screenToWorldPoint(
   canvas: HTMLCanvasElement | null,
   fallbackSize: ScreenSize,
   clientX: number,
   clientY: number,
-  cameraOverride?: DbuCamera | null,
-) {
+  cameraOverride: DbuCamera | null,
+  excludeShapeIds?: ReadonlySet<string>,
+): SampledPointer {
   const ls = useLayoutStore.getState();
   const ds = useDesignStore.getState();
   const curCell = ds.library.cells[ds.activeCellName];
@@ -48,7 +69,13 @@ export function samplePointerCoords(
   const floatWorld: Point = { x: worldFloat.rawX, y: worldFloat.rawY };
   const stepDbu = Math.max(5, Math.round(ls.snapStepLambda * ds.tech.lambdaNm));
   const snapped = curCell
-    ? snapPoint(floatWorld, stepDbu, collectSnapCandidates(curCell, ds.library), 8, cam.zoom)
+    ? snapPoint(
+        floatWorld,
+        stepDbu,
+        collectSnapCandidates(curCell, ds.library, excludeShapeIds),
+        8,
+        cam.zoom,
+      )
     : { point: rawWorld, guides: [] as SnapGuide[], snapKind: 'grid' as const };
 
   ls.setCursorWorld(snapped.point);
@@ -78,25 +105,57 @@ export interface PointerDownOutcome {
   readonly cancelDraw?: boolean;
 }
 
+function buildMoveDrag(
+  activeSel: readonly { readonly kind: string; readonly id: string }[],
+  cellShapes: readonly Shape[],
+  info: SampledPointer,
+): PointerDownOutcome {
+  const { sx, sy, cam, floatWorld, ds, ls, curCell } = info;
+  if (!curCell) return { drag: null, capture: false };
+  const shapeIds = new Set(activeSel.filter((i) => i.kind === 'shape').map((i) => i.id));
+  const instIds = new Set(activeSel.filter((i) => i.kind === 'instance').map((i) => i.id));
+  const stepDbu = Math.max(5, Math.round(ls.snapStepLambda * ds.tech.lambdaNm));
+  const moveStart = snapPoint(
+    floatWorld,
+    stepDbu,
+    collectSnapCandidates(curCell, ds.library, shapeIds),
+    8,
+    cam.zoom,
+  ).point;
+  return {
+    capture: true,
+    drag: {
+      mode: 'moving',
+      startScreen: { x: sx, y: sy },
+      startWorld: moveStart,
+      lastWorld: moveStart,
+      initialShapes: cellShapes.filter((s) => shapeIds.has(s.id)),
+      initialInstances: curCell.instances.filter((i) => instIds.has(i.id)),
+    },
+  };
+}
+
 export function handleCanvasPointerDown(
   button: number,
   shiftKey: boolean,
   spaceDown: boolean,
   polyPoints: Point[],
-  info: ReturnType<typeof samplePointerCoords>,
+  activeTool: LayoutTool,
+  cellShapes: readonly Shape[],
+  info: SampledPointer,
 ): PointerDownOutcome {
-  const { sx, sy, cam, vp, rawWorld, floatWorld, snapped, ds, ls, curCell } = info;
+  const { sx, sy, cam, floatWorld, snapped, ds, ls, curCell } = info;
   if (!curCell) return { drag: null, capture: false };
 
-  if (button === 1 || spaceDown) {
+  if (button === 1 || (button === 0 && spaceDown)) {
     return {
       capture: true,
       drag: {
-        mode: 'pan',
+        mode: 'panning',
         startScreen: { x: sx, y: sy },
-        startWorld: rawWorld,
-        lastWorld: rawWorld,
-        startViewport: vp,
+        startWorld: snapped.point,
+        lastWorld: snapped.point,
+        startCamera: cam,
       },
     };
   }
@@ -119,45 +178,40 @@ export function handleCanvasPointerDown(
     return { drag: null, capture: false, preview: null };
   }
 
-  if (ls.activeTool === 'label') {
+  if (activeTool === 'label') {
     promptAndPlaceLabelOrPort(curCell.name, ls.activeLayer, snapped.point, ds.executeCommand);
     return { drag: null, capture: false };
   }
-
-  if (ls.activeTool === 'via') {
+  if (activeTool === 'via') {
     placeViaAtPoint(snapped.point);
     return { drag: null, capture: false };
   }
-
-  if (ls.activeTool === 'erase') {
+  if (activeTool === 'erase') {
     eraseAtPoint(floatWorld);
     return { drag: null, capture: false };
   }
-
-  if (ls.activeTool === 'cut') {
+  if (activeTool === 'cut') {
     cutShapeAtPoint(floatWorld, snapped.point, shiftKey);
     return { drag: null, capture: false };
   }
-
-  if (ls.activeTool === 'probe') {
+  if (activeTool === 'probe') {
     probeNetAtPoint(floatWorld);
     return { drag: null, capture: false };
   }
 
-  if (ls.activeTool === 'polygon' || ls.activeTool === 'path') {
+  if (activeTool === 'polygon') {
     const prev = polyPoints[polyPoints.length - 1];
     const nextPt = orthoSnapNextPoint(prev, snapped.point);
     const first = polyPoints[0];
     if (
       polyPoints.length >= 3 &&
-      ls.activeTool === 'polygon' &&
       first &&
       Math.hypot(nextPt.x - first.x, nextPt.y - first.y) <=
         hitToleranceDbu(10, cam.zoom, ds.tech.gridDbu * 2)
     ) {
       commitPolylineShape(
         curCell.name,
-        ls.activeTool,
+        'polygon',
         ls.activeLayer,
         ls.pathWidthDbu,
         polyPoints,
@@ -172,20 +226,16 @@ export function handleCanvasPointerDown(
       drag: null,
       capture: false,
       nextPolyPoints: nextList,
-      preview: {
-        kind: ls.activeTool,
-        points: nextList,
-        layer: ls.activeLayer,
-        pathWidthDbu: ls.pathWidthDbu,
-      },
+      preview: { kind: 'polygon', points: nextList, layer: ls.activeLayer },
     };
   }
 
-  if (ls.activeTool === 'rect' || ls.activeTool === 'ruler') {
+  if (activeTool === 'rect' || activeTool === 'path' || activeTool === 'ruler') {
     return {
       capture: true,
       drag: {
-        mode: ls.activeTool,
+        mode: 'drawing',
+        drawTool: activeTool,
         startScreen: { x: sx, y: sy },
         startWorld: snapped.point,
         lastWorld: snapped.point,
@@ -193,104 +243,54 @@ export function handleCanvasPointerDown(
     };
   }
 
-  if (ls.activeTool === 'stretch') {
-    const stretchDrag = tryStartStretchDrag(
-      curCell,
+  // Hit-test resize handles FIRST before body selection
+  if (activeTool === 'select' || activeTool === 'stretch') {
+    const resizeDrag = tryStartResizeDrag(
+      cellShapes,
       ls.selectedItems,
       sx,
       sy,
       floatWorld,
       snapped.point,
+      cam.zoom,
+      activeTool === 'select',
     );
-    if (stretchDrag) return { drag: stretchDrag, capture: true };
+    if (resizeDrag) return { drag: resizeDrag, capture: true };
   }
 
   const tolDbu = hitToleranceDbu(6, cam.zoom, 12);
   const hit = hitTestCell(curCell, ds.library, ds.tech, floatWorld, tolDbu);
-  if (
-    ls.activeTool === 'move' ||
-    (ls.activeTool === 'select' && hit && ls.selectedItems.some((s) => s.id === hit.id))
-  ) {
-    if (!hit && ls.selectedItems.length === 0) return { drag: null, capture: false };
-    if (hit && !ls.selectedItems.some((s) => s.id === hit.id)) ls.setSelectedItems([hit]);
-    return {
-      capture: true,
-      drag: {
-        mode: 'move',
-        startScreen: { x: sx, y: sy },
-        startWorld: snapped.point,
-        lastWorld: snapped.point,
-      },
-    };
-  }
+
   if (hit) {
-    if (shiftKey) ls.toggleSelectedItem(hit);
-    else ls.setSelectedItems([hit]);
-    return { drag: null, capture: false };
+    if (shiftKey && activeTool === 'select') {
+      ls.toggleSelectedItem(hit);
+      return { drag: null, capture: false };
+    }
+    const activeSel = ls.selectedItems.some((s) => s.id === hit.id) ? ls.selectedItems : [hit];
+    if (activeSel !== ls.selectedItems) ls.setSelectedItems(activeSel);
+    return buildMoveDrag(activeSel, cellShapes, info);
   }
+
+  if (activeTool === 'move' && ls.selectedItems.length > 0) {
+    return buildMoveDrag(ls.selectedItems, cellShapes, info);
+  }
+
   if (!shiftKey) ls.setSelectedItems([]);
   return {
     capture: true,
     drag: {
-      mode: 'rubberband',
+      mode: 'marquee',
       startScreen: { x: sx, y: sy },
-      startWorld: rawWorld,
-      lastWorld: rawWorld,
+      startWorld: snapped.point,
+      lastWorld: snapped.point,
     },
   };
 }
 
-export function drawCanvasSnapshot(
-  canvas: HTMLCanvasElement,
-  cam: DbuCamera,
-  size: ScreenSize,
-  dpr: number,
-  guides: readonly SnapGuide[],
-  preview: ActiveDrawPreview | null,
-): void {
-  const ds = useDesignStore.getState();
-  const ls = useLayoutStore.getState();
-  const curCell = ds.library.cells[ds.activeCellName];
-  if (!curCell) return;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const targetW = Math.max(1, Math.round(size.width * dpr));
-  const targetH = Math.max(1, Math.round(size.height * dpr));
-  if (canvas.width !== targetW) canvas.width = targetW;
-  if (canvas.height !== targetH) canvas.height = targetH;
-  const themeSpec = getStudioTheme(ds.studioTheme);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  renderLayoutCanvas(ctx, {
-    cell: curCell,
-    library: ds.library,
-    tech: ds.tech,
-    viewport: dbuCameraToViewport(cam, size),
-    camera: cam,
-    size,
-    theme: ds.theme,
-    canvasBg: themeSpec.canvasBg,
-    gridMinor: themeSpec.gridMinor,
-    gridMajor: themeSpec.gridMajor,
-    showGrid: ls.showGrid,
-    showNetNames: ls.showNetNames,
-    showDrcMarkers: ls.showDrcMarkers,
-    showPinLabels: ls.showPinLabels,
-    coordUnit: ds.coordUnit,
-    maxHierarchyDepth: ls.maxHierarchyDepth,
-    selectedItems: ls.selectedItems,
-    guides,
-    rulers: ls.rulers,
-    preview,
-    cursorWorld: ls.cursorWorld,
-    highlightedNetRects: ls.highlightedNetRects,
-    drcMarkers: ls.drcMarkers,
-  });
-}
-
 export function handleCanvasPointerMove(
-  info: ReturnType<typeof samplePointerCoords>,
+  info: SampledPointer,
   polyPoints: Point[],
-  drag: DragState | null,
+  drag: DragState,
 ): { nextCam?: DbuCamera; preview?: ActiveDrawPreview } {
   const { sx, sy, curSize, vp, snapped, ls, curCell } = info;
   if (!curCell) return {};
@@ -304,24 +304,24 @@ export function handleCanvasPointerMove(
     };
   }
   const prevPolyPt = polyPoints[polyPoints.length - 1];
-  let polyPrev: ActiveDrawPreview | undefined;
-  if ((ls.activeTool === 'polygon' || ls.activeTool === 'path') && prevPolyPt) {
-    polyPrev = {
-      kind: ls.activeTool,
-      points: [...polyPoints, orthoSnapNextPoint(prevPolyPt, snapped.point)],
-      layer: ls.activeLayer,
-      pathWidthDbu: ls.pathWidthDbu,
+  if (ls.activeTool === 'polygon' && prevPolyPt) {
+    return {
+      preview: {
+        kind: 'polygon',
+        points: [...polyPoints, orthoSnapNextPoint(prevPolyPt, snapped.point)],
+        layer: ls.activeLayer,
+      },
     };
   }
-  if (!drag) return polyPrev ? { preview: polyPrev } : {};
-  if (drag.mode === 'pan' && drag.startViewport) {
-    const startCam = viewportToDbuCamera(drag.startViewport, curSize);
-    const nextCam: DbuCamera = {
-      panX: startCam.panX + (sx - drag.startScreen.x),
-      panY: startCam.panY + (sy - drag.startScreen.y),
-      zoom: startCam.zoom,
+  if (drag.mode === 'idle') return {};
+  if (drag.mode === 'panning' && drag.startCamera) {
+    return {
+      nextCam: {
+        panX: drag.startCamera.panX + (sx - drag.startScreen.x),
+        panY: drag.startCamera.panY + (sy - drag.startScreen.y),
+        zoom: drag.startCamera.zoom,
+      },
     };
-    return { nextCam };
   }
   const dragPrev = computeDragPreview(
     drag,
@@ -331,17 +331,14 @@ export function handleCanvasPointerMove(
     vp,
     curSize,
     ls.activeLayer,
-    ls.setViewport,
+    ls.pathWidthDbu,
   );
-  return { preview: dragPrev ?? polyPrev };
+  return dragPrev ? { preview: dragPrev } : {};
 }
 
-export function finishCanvasDrag(
-  drag: DragState,
-  info: ReturnType<typeof samplePointerCoords>,
-): void {
+export function finishCanvasDrag(drag: DragState, info: SampledPointer): void {
   const { sx, sy, curSize, vp, snapped, ds, ls, curCell } = info;
-  if (!curCell) return;
+  if (!curCell || drag.mode === 'idle' || drag.mode === 'panning') return;
   finishDragInteraction({
     drag,
     cell: curCell,
@@ -352,6 +349,7 @@ export function finishCanvasDrag(
     viewport: vp,
     size: curSize,
     activeLayer: ls.activeLayer,
+    pathWidthDbu: ls.pathWidthDbu,
     selectedItems: ls.selectedItems,
     snappedPoint: snapped.point,
     executeCommand: ds.executeCommand,
@@ -363,16 +361,16 @@ export function finishCanvasDrag(
 }
 
 export function handleCanvasDoubleClick(
-  info: ReturnType<typeof samplePointerCoords>,
+  info: SampledPointer,
   polyPoints: Point[],
   onCancelDraw: () => void,
 ): void {
   const { cam, floatWorld, ds, ls, curCell } = info;
   if (!curCell) return;
-  if ((ls.activeTool === 'polygon' || ls.activeTool === 'path') && polyPoints.length >= 2) {
+  if (ls.activeTool === 'polygon' && polyPoints.length >= 2) {
     commitPolylineShape(
       curCell.name,
-      ls.activeTool,
+      'polygon',
       ls.activeLayer,
       ls.pathWidthDbu,
       polyPoints,

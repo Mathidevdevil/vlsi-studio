@@ -5,11 +5,19 @@
 import type { Cell, Library, Point, Rect, TechFile, Transform } from '../core';
 import type { LayerId } from '../core/layers';
 import { getInstanceWorldBBox, type SnapGuide } from './operations';
-import { computeAdaptiveGridStep, worldToScreen, type ScreenSize, type Viewport } from './viewport';
+import {
+  computeAdaptiveGridStep,
+  worldToScreen,
+  worldToScreenCam,
+  type DbuCamera,
+  type ScreenSize,
+  type Viewport,
+} from './viewport';
 
 export interface ActiveDrawPreview {
-  readonly kind: 'rect' | 'polygon' | 'path' | 'rubberband' | 'ruler' | 'ghostInstance';
+  readonly kind: 'rect' | 'polygon' | 'path' | 'rubberband' | 'ruler' | 'ghostInstance' | 'move';
   readonly rect?: Rect;
+  readonly ghostRects?: readonly Rect[];
   readonly points?: readonly Point[];
   readonly layer?: LayerId;
   readonly pathWidthDbu?: number;
@@ -152,6 +160,19 @@ export function drawPreview(
     const a = preview.points[0];
     const b = preview.points[1];
     if (a && b) drawRulers(ctx, vp, size, [{ id: 'preview', a, b }], unit, tech.lambdaNm);
+  } else if (preview.kind === 'move' && preview.ghostRects) {
+    ctx.strokeStyle = '#38bdf8';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.20)';
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.5;
+    for (const r of preview.ghostRects) {
+      const p1 = worldToScreen(vp, size, r.x1, r.y2);
+      const p2 = worldToScreen(vp, size, r.x2, r.y1);
+      const w = Math.max(2, p2.x - p1.x);
+      const h = Math.max(2, p2.y - p1.y);
+      ctx.fillRect(p1.x, p1.y, w, h);
+      ctx.strokeRect(p1.x, p1.y, w, h);
+    }
   } else if (preview.kind === 'ghostInstance' && preview.ghostCellName && preview.ghostTransform) {
     const bbox = getInstanceWorldBBox(
       { id: 'ghost', cellName: preview.ghostCellName, transform: preview.ghostTransform },
@@ -248,8 +269,11 @@ export function drawCursorCrosshair(
   size: ScreenSize,
   cursorWorld: Point,
   isDark: boolean,
+  cam?: DbuCamera,
 ): void {
-  const sp = worldToScreen(vp, size, cursorWorld.x, cursorWorld.y);
+  const sp = cam
+    ? worldToScreenCam(cam, cursorWorld.x, cursorWorld.y)
+    : worldToScreen(vp, size, cursorWorld.x, cursorWorld.y);
   if (sp.x < 0 || sp.x > size.width || sp.y < 0 || sp.y > size.height) return;
   const hx = Math.round(sp.x) + 0.5;
   const hy = Math.round(sp.y) + 0.5;

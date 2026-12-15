@@ -1,4 +1,3 @@
-import type { Cell, Command, LayerId, Library, Point, Rect, TechFile } from '../core';
 import {
   AddLabelCommand,
   AddPortCommand,
@@ -8,27 +7,44 @@ import {
   composeTransforms,
   makeRect,
   makeTransform,
+  shapeBoundingBox,
   transformShape,
+  type Cell,
+  type Command,
+  type Instance,
+  type LayerId,
+  type Library,
+  type Point,
+  type Shape,
+  type TechFile,
 } from '../core';
 import { nextLayoutId } from './actions';
 import type { LayoutTool } from './layoutStore';
 import {
+  computeResizedRect,
+  hitTestResizeHandle,
   pathToRects,
   polygonFromOrthogonalPoints,
   selectByBox,
+  type ResizeHandle,
   type SelectionItem,
 } from './operations';
 import type { ActiveDrawPreview } from './renderer';
-import { pan, screenToWorldRect, type ScreenSize, type Viewport } from './viewport';
+import { screenToWorldRect, type DbuCamera, type ScreenSize, type Viewport } from './viewport';
+
+export type InteractionMode = 'idle' | 'panning' | 'drawing' | 'moving' | 'resizing' | 'marquee';
 
 export interface DragState {
-  mode: 'pan' | 'rubberband' | 'rect' | 'move' | 'ruler' | 'stretch';
+  mode: InteractionMode;
+  drawTool?: 'rect' | 'path' | 'ruler';
   startScreen: { x: number; y: number };
   startWorld: Point;
   lastWorld: Point;
-  startViewport?: Viewport;
-  stretchEdge?: 'left' | 'right' | 'top' | 'bottom';
-  stretchShapeId?: string;
+  startCamera?: DbuCamera;
+  initialShapes?: ReadonlyArray<Shape>;
+  initialInstances?: ReadonlyArray<Instance>;
+  resizeHandle?: ResizeHandle;
+  resizeShape?: Extract<Shape, { kind: 'rect' }>;
 }
 
 export function orthoSnapNextPoint(prev: Point | undefined, target: Point): Point {
@@ -52,7 +68,7 @@ export function commitPolylineShape(
   if (activeTool === 'path') {
     const rects = pathToRects(pts, pathWidthDbu);
     if (rects.length > 0) {
-      beginTransaction('Draw path');
+      beginTransaction('Draw wire');
       for (const r of rects) {
         executeCommand(
           new AddShapeCommand(cellName, {
@@ -88,32 +104,52 @@ export function computeDragPreview(
   viewport: Viewport,
   size: ScreenSize,
   activeLayer: LayerId,
-  setViewport: (vp: Viewport) => void,
+  pathWidthDbu: number,
 ): ActiveDrawPreview | null {
-  if (drag.mode === 'pan' && drag.startViewport) {
-    setViewport(pan(drag.startViewport, sx - drag.startScreen.x, sy - drag.startScreen.y));
-    return null;
+  drag.lastWorld = snappedPoint;
+  if (drag.mode === 'drawing') {
+    if (drag.drawTool === 'rect') {
+      return {
+        kind: 'rect',
+        layer: activeLayer,
+        rect: makeRect(drag.startWorld.x, drag.startWorld.y, snappedPoint.x, snappedPoint.y),
+      };
+    }
+    if (drag.drawTool === 'path') {
+      const endPt = orthoSnapNextPoint(drag.startWorld, snappedPoint);
+      return {
+        kind: 'path',
+        layer: activeLayer,
+        points: [drag.startWorld, endPt],
+        pathWidthDbu,
+      };
+    }
+    if (drag.drawTool === 'ruler') {
+      return { kind: 'ruler', points: [drag.startWorld, snappedPoint] };
+    }
   }
-  if (drag.mode === 'rect') {
-    drag.lastWorld = snappedPoint;
-    return {
-      kind: 'rect',
-      layer: activeLayer,
-      rect: makeRect(drag.startWorld.x, drag.startWorld.y, snappedPoint.x, snappedPoint.y),
-    };
-  }
-  if (drag.mode === 'rubberband') {
+  if (drag.mode === 'marquee') {
     return {
       kind: 'rubberband',
       rect: screenToWorldRect(viewport, size, drag.startScreen.x, drag.startScreen.y, sx, sy),
       crossingMode: sx < drag.startScreen.x,
     };
   }
-  if (drag.mode === 'ruler' || drag.mode === 'move' || drag.mode === 'stretch') {
-    drag.lastWorld = snappedPoint;
+  if (drag.mode === 'moving' && drag.initialShapes) {
+    const dx = snappedPoint.x - drag.startWorld.x;
+    const dy = snappedPoint.y - drag.startWorld.y;
+    const t = makeTransform(dx, dy, 0, false);
     return {
-      kind: 'ruler',
-      points: [drag.startWorld, snappedPoint],
+      kind: 'move',
+      ghostRects: drag.initialShapes.map((s) => shapeBoundingBox(transformShape(s, t))),
+    };
+  }
+  if (drag.mode === 'resizing' && drag.resizeShape && drag.resizeHandle) {
+    const nextRect = computeResizedRect(drag.resizeShape.rect, drag.resizeHandle, snappedPoint);
+    return {
+      kind: 'rect',
+      layer: drag.resizeShape.layer,
+      rect: nextRect,
     };
   }
   return null;
@@ -129,6 +165,7 @@ export interface FinishDragContext {
   viewport: Viewport;
   size: ScreenSize;
   activeLayer: LayerId;
+  pathWidthDbu: number;
   selectedItems: readonly SelectionItem[];
   snappedPoint: Point;
   executeCommand: (cmd: Command) => void;
@@ -140,79 +177,98 @@ export interface FinishDragContext {
 
 export function finishDragInteraction(ctx: FinishDragContext): void {
   const { drag, cell, library, tech, sx, sy, viewport, size, snappedPoint } = ctx;
-  if (drag.mode === 'rect') {
-    const r = makeRect(drag.startWorld.x, drag.startWorld.y, snappedPoint.x, snappedPoint.y);
-    if (r.x2 - r.x1 > 0 && r.y2 - r.y1 > 0) {
-      ctx.executeCommand(
-        new AddShapeCommand(cell.name, {
-          id: nextLayoutId('rct'),
-          kind: 'rect',
-          layer: ctx.activeLayer,
-          rect: r,
-        }),
-      );
+  if (drag.mode === 'drawing') {
+    if (drag.drawTool === 'rect') {
+      const r = makeRect(drag.startWorld.x, drag.startWorld.y, snappedPoint.x, snappedPoint.y);
+      if (r.x2 - r.x1 > 0 && r.y2 - r.y1 > 0) {
+        ctx.executeCommand(
+          new AddShapeCommand(cell.name, {
+            id: nextLayoutId('rct'),
+            kind: 'rect',
+            layer: ctx.activeLayer,
+            rect: r,
+          }),
+        );
+      }
+    } else if (drag.drawTool === 'path') {
+      const endPt = orthoSnapNextPoint(drag.startWorld, snappedPoint);
+      if (endPt.x !== drag.startWorld.x || endPt.y !== drag.startWorld.y) {
+        commitPolylineShape(
+          cell.name,
+          'path',
+          ctx.activeLayer,
+          ctx.pathWidthDbu,
+          [drag.startWorld, endPt],
+          ctx.executeCommand,
+          ctx.beginTransaction,
+          ctx.commitTransaction,
+        );
+      }
+    } else if (drag.drawTool === 'ruler') {
+      if (drag.startWorld.x !== snappedPoint.x || drag.startWorld.y !== snappedPoint.y) {
+        ctx.addRuler(drag.startWorld, snappedPoint);
+      }
     }
-  } else if (drag.mode === 'rubberband') {
+    return;
+  }
+
+  if (drag.mode === 'marquee') {
     const box = screenToWorldRect(viewport, size, drag.startScreen.x, drag.startScreen.y, sx, sy);
     const mode = sx < drag.startScreen.x ? 'crossing' : 'window';
     ctx.setSelectedItems(selectByBox(cell, library, tech, box, mode));
-  } else if (drag.mode === 'move') {
+    return;
+  }
+
+  if (drag.mode === 'moving') {
     const dx = snappedPoint.x - drag.startWorld.x;
     const dy = snappedPoint.y - drag.startWorld.y;
     if (dx !== 0 || dy !== 0) {
-      const shapeIds = new Set(
-        ctx.selectedItems.filter((i) => i.kind === 'shape').map((i) => i.id),
-      );
-      const instIds = new Set(
-        ctx.selectedItems.filter((i) => i.kind === 'instance').map((i) => i.id),
-      );
       const t = makeTransform(dx, dy, 0, false);
+      const initShapes = drag.initialShapes ?? [];
+      const initInsts = drag.initialInstances ?? [];
       ctx.beginTransaction('Move');
-      for (const s of cell.shapes) {
-        if (shapeIds.has(s.id)) {
-          ctx.executeCommand(new UpdateShapeCommand(cell.name, s.id, transformShape(s, t), 'Move'));
-        }
+      for (const s of initShapes) {
+        ctx.executeCommand(new UpdateShapeCommand(cell.name, s.id, transformShape(s, t), 'Move'));
       }
-      for (const inst of cell.instances) {
-        if (instIds.has(inst.id)) {
-          ctx.executeCommand(
-            new UpdateInstanceTransformCommand(
-              cell.name,
-              inst.id,
-              composeTransforms(t, inst.transform),
-              'Move instance',
-            ),
-          );
-        }
-      }
-      ctx.commitTransaction();
-    }
-  } else if (drag.mode === 'stretch' && drag.stretchShapeId && drag.stretchEdge) {
-    const target = cell.shapes.find((s) => s.id === drag.stretchShapeId);
-    if (target && target.kind === 'rect') {
-      const dx = snappedPoint.x - drag.startWorld.x;
-      const dy = snappedPoint.y - drag.startWorld.y;
-      const r: Rect = target.rect;
-      const nextRect = makeRect(
-        drag.stretchEdge === 'left' ? r.x1 + dx : r.x1,
-        drag.stretchEdge === 'bottom' ? r.y1 + dy : r.y1,
-        drag.stretchEdge === 'right' ? r.x2 + dx : r.x2,
-        drag.stretchEdge === 'top' ? r.y2 + dy : r.y2,
-      );
-      if (nextRect.x2 - nextRect.x1 > 0 && nextRect.y2 - nextRect.y1 > 0) {
+      for (const inst of initInsts) {
         ctx.executeCommand(
-          new UpdateShapeCommand(
+          new UpdateInstanceTransformCommand(
             cell.name,
-            target.id,
-            { ...target, rect: nextRect },
-            'Stretch edge',
+            inst.id,
+            composeTransforms(t, inst.transform),
+            'Move instance',
           ),
         );
       }
+      ctx.commitTransaction();
     }
-  } else if (drag.mode === 'ruler') {
-    if (drag.startWorld.x !== snappedPoint.x || drag.startWorld.y !== snappedPoint.y) {
-      ctx.addRuler(drag.startWorld, snappedPoint);
+    return;
+  }
+
+  if (drag.mode === 'resizing' && drag.resizeShape && drag.resizeHandle) {
+    const nextRect = computeResizedRect(drag.resizeShape.rect, drag.resizeHandle, snappedPoint);
+    const prev = makeRect(
+      drag.resizeShape.rect.x1,
+      drag.resizeShape.rect.y1,
+      drag.resizeShape.rect.x2,
+      drag.resizeShape.rect.y2,
+    );
+    if (
+      nextRect.x2 - nextRect.x1 > 0 &&
+      nextRect.y2 - nextRect.y1 > 0 &&
+      (nextRect.x1 !== prev.x1 ||
+        nextRect.y1 !== prev.y1 ||
+        nextRect.x2 !== prev.x2 ||
+        nextRect.y2 !== prev.y2)
+    ) {
+      ctx.executeCommand(
+        new UpdateShapeCommand(
+          cell.name,
+          drag.resizeShape.id,
+          { ...drag.resizeShape, rect: nextRect },
+          'Resize shape',
+        ),
+      );
     }
   }
 }
@@ -248,31 +304,30 @@ export function promptAndPlaceLabelOrPort(
   }
 }
 
-export function tryStartStretchDrag(
-  cell: Cell,
+export function tryStartResizeDrag(
+  cellShapes: readonly Shape[],
   selectedItems: readonly SelectionItem[],
   sx: number,
   sy: number,
   rawWorld: Point,
   snappedPoint: Point,
+  zoom: number,
+  requireHandleHit: boolean,
 ): DragState | null {
-  const firstShapeSel = selectedItems.find((i) => i.kind === 'shape');
-  const targetShape = firstShapeSel ? cell.shapes.find((s) => s.id === firstShapeSel.id) : null;
+  if (selectedItems.length !== 1) return null;
+  const firstShapeSel = selectedItems[0];
+  if (firstShapeSel?.kind !== 'shape') return null;
+  const targetShape = cellShapes.find((s) => s.id === firstShapeSel.id);
   if (!targetShape || targetShape.kind !== 'rect') return null;
-  const r = targetShape.rect;
-  const nearest = [
-    { edge: 'left' as const, d: Math.abs(rawWorld.x - r.x1) },
-    { edge: 'right' as const, d: Math.abs(rawWorld.x - r.x2) },
-    { edge: 'bottom' as const, d: Math.abs(rawWorld.y - r.y1) },
-    { edge: 'top' as const, d: Math.abs(rawWorld.y - r.y2) },
-  ].sort((a, b) => a.d - b.d)[0];
-  if (!nearest) return null;
+  const tolDbu = Math.max(20, Math.round(9 / Math.max(zoom, 0.0005)));
+  const handle = hitTestResizeHandle(targetShape.rect, rawWorld, requireHandleHit ? tolDbu : 1e9);
+  if (!handle) return null;
   return {
-    mode: 'stretch',
+    mode: 'resizing',
     startScreen: { x: sx, y: sy },
     startWorld: snappedPoint,
     lastWorld: snappedPoint,
-    stretchEdge: nearest.edge,
-    stretchShapeId: targetShape.id,
+    resizeHandle: handle,
+    resizeShape: targetShape,
   };
 }

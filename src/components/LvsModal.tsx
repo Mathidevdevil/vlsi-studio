@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { CheckCircle2, ShieldAlert, X } from 'lucide-react';
 import type { LvsReport } from '../lvs';
 import { useLayoutStore } from '../layout/layoutStore';
@@ -11,6 +12,18 @@ interface LvsModalProps {
 export function LvsModal({ result, mosCount, netCount }: LvsModalProps) {
   const show = useLayoutStore((s) => s.showLvsModal);
   const setShow = useLayoutStore((s) => s.setShowLvsModal);
+
+  useEffect(() => {
+    if (!show) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShow(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [show, setShow]);
+
   if (!show) return null;
 
   return (

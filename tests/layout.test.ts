@@ -14,8 +14,10 @@ import { DEFAULT_TECH } from '../src/core/tech';
 import { exportCellToMag, importCellFromMag } from '../src/io/mag';
 import {
   alignShapes,
+  computeResizedRect,
   distributeShapes,
   hitTestCell,
+  hitTestResizeHandle,
   mergeSameLayerShapes,
   pathToRects,
   selectByBox,
@@ -289,5 +291,57 @@ describe('Layout Editor Pure Operations & .mag I/O', () => {
     expect(imported.instances[0]?.cellName).toBe('TGATE');
     expect(imported.instances[0]?.transform).toEqual(makeTransform(3000, 1000, 90, true));
     expect(imported.labels.some((l) => l.text === 'A')).toBe(true);
+  });
+
+  it('hit-tests reversed shapes, skips hidden/locked layers, and picks topmost shape', () => {
+    const baseLib = createDefaultLibrary();
+    const baseCell = createEmptyCell('HIT_ORDER');
+    const tech = {
+      ...DEFAULT_TECH,
+      layers: {
+        ...DEFAULT_TECH.layers,
+        poly: { ...DEFAULT_TECH.layers.poly, visible: false },
+        nwell: { ...DEFAULT_TECH.layers.nwell, selectable: false },
+      },
+    };
+    const revShape: Shape = {
+      id: 'rev',
+      kind: 'rect',
+      layer: 'metal1',
+      rect: { x1: 400, y1: 400, x2: 0, y2: 0 },
+    };
+    const cell: Cell = {
+      ...baseCell,
+      shapes: [
+        revShape,
+        { id: 'top_m1', kind: 'rect', layer: 'metal1', rect: makeRect(0, 0, 400, 400) },
+        { id: 'hidden_poly', kind: 'rect', layer: 'poly', rect: makeRect(0, 0, 400, 400) },
+        { id: 'locked_nw', kind: 'rect', layer: 'nwell', rect: makeRect(0, 0, 400, 400) },
+      ],
+    };
+    const lib = { ...baseLib, cells: { ...baseLib.cells, [cell.name]: cell } };
+    // Both metal1 rects overlap at (200, 200); top_m1 was appended last so it must win.
+    const hit = hitTestCell(cell, lib, tech, { x: 200, y: 200 }, 20);
+    expect(hit).toEqual({ kind: 'shape', id: 'top_m1' });
+    // Even if only reversed rect remains, normalized bounds allow hit-testing
+    const revOnlyCell: Cell = { ...baseCell, shapes: [revShape] };
+    expect(hitTestCell(revOnlyCell, lib, tech, { x: 150, y: 150 }, 20)).toEqual({
+      kind: 'shape',
+      id: 'rev',
+    });
+  });
+
+  it('hit-tests 8 resize handles and anchors opposite corner when resizing', () => {
+    const rect = makeRect(100, 200, 500, 600);
+    expect(hitTestResizeHandle(rect, { x: 500, y: 600 }, 20)).toBe('ne');
+    expect(hitTestResizeHandle(rect, { x: 100, y: 200 }, 20)).toBe('sw');
+    expect(hitTestResizeHandle(rect, { x: 300, y: 600 }, 20)).toBe('n');
+    expect(hitTestResizeHandle(rect, { x: 300, y: 400 }, 20)).toBeNull();
+
+    // Dragging NE corner past SW still normalizes cleanly with (100, 200) anchored
+    expect(computeResizedRect(rect, 'ne', { x: 700, y: 800 })).toEqual(
+      makeRect(100, 200, 700, 800),
+    );
+    expect(computeResizedRect(rect, 'ne', { x: 50, y: 100 })).toEqual(makeRect(50, 100, 100, 200));
   });
 });

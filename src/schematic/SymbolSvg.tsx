@@ -5,10 +5,9 @@ interface SymbolSvgProps {
   readonly inst: SchematicInstance;
   readonly selected: boolean;
   readonly customSymbols: Readonly<Record<string, CustomSymbolDef>>;
-  readonly onMouseDown: (e: React.MouseEvent<SVGGElement>) => void;
 }
 
-export function SymbolSvg({ inst, selected, customSymbols, onMouseDown }: SymbolSvgProps) {
+export function SymbolSvg({ inst, selected, customSymbols }: SymbolSvgProps) {
   const stroke = selected ? '#38bdf8' : '#e2e8f0';
   const pins = getInstanceWorldPins(
     { ...inst, x: 0, y: 0, rotation: 0, mirrorX: false },
@@ -17,7 +16,7 @@ export function SymbolSvg({ inst, selected, customSymbols, onMouseDown }: Symbol
   const transform = `translate(${inst.x}, ${inst.y}) rotate(${inst.rotation}) scale(1, ${inst.mirrorX ? -1 : 1})`;
 
   return (
-    <g transform={transform} onMouseDown={onMouseDown} className="cursor-pointer select-none">
+    <g transform={transform} className="cursor-pointer select-none">
       <rect x={-38} y={-38} width={76} height={76} fill="transparent" />
 
       {(inst.kind === 'nmos' || inst.kind === 'pmos') && (

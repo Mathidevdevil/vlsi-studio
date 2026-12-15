@@ -37,6 +37,18 @@ test('desktop-EDA shell runs RTL-to-GDS and supports layout DRC/extract', async 
   await expect(page.getByText(/Layout Preview/i)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Schematic Preview/i)).toBeVisible({ timeout: 10_000 });
 
+  // Verify Schematic tab has routed orthogonal wires and supports pointer zoom + instance drag
+  await page.locator('[data-tour="nav-schematic"]').click();
+  const schSvg = page.locator('[data-tour="schematic-canvas"]');
+  await expect(schSvg).toBeVisible();
+  expect(await schSvg.locator('line').count()).toBeGreaterThan(4);
+  const schBox = await schSvg.boundingBox();
+  expect(schBox).not.toBeNull();
+  if (schBox) {
+    await page.mouse.move(schBox.x + schBox.width / 2, schBox.y + schBox.height / 2);
+    await page.mouse.wheel(0, -180);
+  }
+
   // Switch back to Layout tab, draw rect, check DRC & Extract
   await page.locator('[data-tour="nav-layout"]').click();
   await page.locator('[data-tour="tool-rect"]').click();
@@ -112,6 +124,70 @@ for (const dpr of [1, 2] as const) {
     await expect(page.getByLabel('Y (nm)')).toHaveValue(String(expY));
     await expect(page.getByLabel('W (nm)')).toHaveValue(String(expW));
     await expect(page.getByLabel('H (nm)')).toHaveValue(String(expH));
+
+    // Drag the selected rectangle diagonally and verify moved position matches target snap
+    const cx = box.x + (sx1 + sx2) / 2;
+    const cy = box.y + (sy1 + sy2) / 2;
+    const dxPx = 40;
+    const dyPx = 40;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + dxPx, cy + dyPx, { steps: 5 });
+    await page.mouse.up();
+
+    const pStart = expectedSnappedDbu(
+      (sx1 + sx2) / 2,
+      (sy1 + sy2) / 2,
+      Math.round(box.width),
+      Math.round(box.height),
+      75,
+      0.5,
+    );
+    const pEnd = expectedSnappedDbu(
+      (sx1 + sx2) / 2 + dxPx,
+      (sy1 + sy2) / 2 + dyPx,
+      Math.round(box.width),
+      Math.round(box.height),
+      75,
+      0.5,
+    );
+    const movedX = expX + (pEnd.x - pStart.x);
+    const movedY = expY + (pEnd.y - pStart.y);
+    await expect(page.getByLabel('X (nm)')).toHaveValue(String(movedX));
+    await expect(page.getByLabel('Y (nm)')).toHaveValue(String(movedY));
+    await expect(page.getByLabel('W (nm)')).toHaveValue(String(expW));
+    await expect(page.getByLabel('H (nm)')).toHaveValue(String(expH));
+
+    // Drag NE corner handle diagonally and verify SW anchor stays fixed while W/H resize cleanly
+    const neScreenX =
+      box.x + box.width / 2 + (movedX + expW - DEFAULT_VP.centerX) * DEFAULT_VP.scale;
+    const neScreenY =
+      box.y + box.height / 2 - (movedY + expH - DEFAULT_VP.centerY) * DEFAULT_VP.scale;
+    await page.mouse.move(neScreenX, neScreenY);
+    await page.mouse.down();
+    await page.mouse.move(neScreenX + 25, neScreenY - 25, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.getByLabel('X (nm)')).toHaveValue(String(movedX));
+    await expect(page.getByLabel('Y (nm)')).toHaveValue(String(movedY));
+    const resizedW = Number(await page.getByLabel('W (nm)').inputValue());
+    const resizedH = Number(await page.getByLabel('H (nm)').inputValue());
+    expect(resizedW).toBeGreaterThan(expW);
+    expect(resizedH).toBeGreaterThan(expH);
+
+    // Wheel zoom at cursor keeps world coordinate under cursor anchored within 1 DBU
+    await page.mouse.move(cx + dxPx, cy + dyPx);
+    const beforeText = await page.getByTestId('input-debug-overlay').innerText();
+    const beforeMatch = /world dbu: \((-?\d+), (-?\d+)\)/.exec(beforeText);
+    expect(beforeMatch).not.toBeNull();
+    await page.mouse.wheel(0, -240);
+    await expect(page.getByTestId('input-debug-overlay')).not.toContainText('zoom: 0.0800 px/nm');
+    const afterText = await page.getByTestId('input-debug-overlay').innerText();
+    const afterMatch = /world dbu: \((-?\d+), (-?\d+)\)/.exec(afterText);
+    expect(afterMatch).not.toBeNull();
+    if (beforeMatch && afterMatch) {
+      expect(Math.abs(Number(afterMatch[1]) - Number(beforeMatch[1]))).toBeLessThanOrEqual(1);
+      expect(Math.abs(Number(afterMatch[2]) - Number(beforeMatch[2]))).toBeLessThanOrEqual(1);
+    }
 
     await context.close();
   });

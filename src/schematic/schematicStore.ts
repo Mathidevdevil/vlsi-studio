@@ -13,6 +13,7 @@ export interface SchematicStore {
   placingSubcktName: string | null;
   selectedIds: readonly string[];
   highlightedNet: string | null;
+  fitRequestCount: number;
   canUndo: boolean;
   canRedo: boolean;
 
@@ -22,6 +23,7 @@ export interface SchematicStore {
   createSheet: (name: string) => void;
   setSelectedIds: (ids: readonly string[]) => void;
   setHighlightedNet: (net: string | null) => void;
+  requestFitToView: () => void;
   executeCommand: (cmd: SchematicCommand) => void;
   undo: () => void;
   redo: () => void;
@@ -37,6 +39,7 @@ export const useSchematicStore = create<SchematicStore>((set, get) => ({
   placingSubcktName: null,
   selectedIds: [],
   highlightedNet: null,
+  fitRequestCount: 1,
   canUndo: false,
   canRedo: false,
 
@@ -58,6 +61,7 @@ export const useSchematicStore = create<SchematicStore>((set, get) => ({
       project: { ...s.project, activeSheetName: name },
       selectedIds: [],
       highlightedNet: null,
+      fitRequestCount: s.fitRequestCount + 1,
     }));
   },
 
@@ -80,6 +84,10 @@ export const useSchematicStore = create<SchematicStore>((set, get) => ({
 
   setHighlightedNet: (net) => {
     set({ highlightedNet: net });
+  },
+
+  requestFitToView: () => {
+    set((s) => ({ fitRequestCount: s.fitRequestCount + 1 }));
   },
 
   executeCommand: (cmd) => {
@@ -113,12 +121,13 @@ export const useSchematicStore = create<SchematicStore>((set, get) => ({
 
   loadProject: (proj) => {
     schUndoStack.clear();
-    set({
+    set((s) => ({
       project: proj,
       selectedIds: [],
       highlightedNet: null,
+      fitRequestCount: s.fitRequestCount + 1,
       canUndo: false,
       canRedo: false,
-    });
+    }));
   },
 }));

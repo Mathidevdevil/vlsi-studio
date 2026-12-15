@@ -73,7 +73,7 @@ export function SchematicEditor() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <SchematicView />
       </div>
     </div>

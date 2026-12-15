@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Point } from '../core';
+import type { Point, Shape } from '../core';
 import { getCellBoundingBox } from '../core/flatten';
 import { useDesignStore } from '../store/designStore';
 import type { DragState } from './canvasPointerHandlers';
+import { drawCanvasSnapshot } from './canvasSnapshot';
 import { InputDebugOverlay } from './InputDebugOverlay';
-import { useLayoutStore } from './layoutStore';
+import { useLayoutStore, type LayoutTool } from './layoutStore';
 import type { SnapGuide } from './operations';
 import {
-  drawCanvasSnapshot,
   finishCanvasDrag,
   handleCanvasDoubleClick,
   handleCanvasPointerDown,
   handleCanvasPointerMove,
-  samplePointerCoords,
+  screenToWorldPoint,
   sharedFlattenCache,
+  type SampledPointer,
 } from './pointerSession';
 import type { ActiveDrawPreview } from './renderer';
 import { useLayoutShortcuts } from './useLayoutShortcuts';
@@ -27,6 +28,23 @@ import {
   type ScreenSize,
 } from './viewport';
 
+const IDLE_DRAG: DragState = {
+  mode: 'idle',
+  startScreen: { x: 0, y: 0 },
+  startWorld: { x: 0, y: 0 },
+  lastWorld: { x: 0, y: 0 },
+};
+
+function getExcludedSnapIds(drag: DragState): ReadonlySet<string> | undefined {
+  if (drag.mode === 'moving' && drag.initialShapes && drag.initialShapes.length > 0) {
+    return new Set(drag.initialShapes.map((s) => s.id));
+  }
+  if (drag.mode === 'resizing' && drag.resizeShape) {
+    return new Set([drag.resizeShape.id]);
+  }
+  return undefined;
+}
+
 export function LayoutCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -36,9 +54,11 @@ export function LayoutCanvas() {
     viewportToDbuCamera(useLayoutStore.getState().viewport, sizeRef.current),
   );
   const rafRef = useRef<number>(0);
+
   const [size, setSize] = useState<ScreenSize>(sizeRef.current);
   const [dpr, setDpr] = useState<number>(() => window.devicePixelRatio || 1);
   const [spaceDown, setSpaceDown] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
   const spaceDownRef = useRef(false);
   const [, setPolyPoints] = useState<Point[]>([]);
   const polyPointsRef = useRef<Point[]>([]);
@@ -46,7 +66,7 @@ export function LayoutCanvas() {
   const guidesRef = useRef<readonly SnapGuide[]>([]);
   const [preview, setPreview] = useState<ActiveDrawPreview | null>(null);
   const previewRef = useRef<ActiveDrawPreview | null>(null);
-  const dragRef = useRef<DragState | null>(null);
+  const interactionRef = useRef<DragState>(IDLE_DRAG);
 
   const library = useDesignStore((s) => s.library);
   const tech = useDesignStore((s) => s.tech);
@@ -70,6 +90,26 @@ export function LayoutCanvas() {
 
   const cell = library.cells[activeCellName];
 
+  const activeToolRef = useRef<LayoutTool>(activeTool);
+  activeToolRef.current = activeTool;
+
+  const cellShapesRef = useRef<readonly Shape[]>(cell?.shapes ?? []);
+  cellShapesRef.current = cell?.shapes ?? [];
+
+  const screenToWorld = useCallback(
+    (clientX: number, clientY: number, camOverride?: DbuCamera): SampledPointer => {
+      return screenToWorldPoint(
+        canvasRef.current,
+        sizeRef.current,
+        clientX,
+        clientY,
+        camOverride ?? cameraRef.current,
+        getExcludedSnapIds(interactionRef.current),
+      );
+    },
+    [],
+  );
+
   const handleSpaceChange = useCallback((down: boolean) => {
     spaceDownRef.current = down;
     setSpaceDown(down);
@@ -87,9 +127,10 @@ export function LayoutCanvas() {
 
   const handleCancelDraw = useCallback(() => {
     polyPointsRef.current = [];
-    dragRef.current = null;
+    interactionRef.current = IDLE_DRAG;
     guidesRef.current = [];
     previewRef.current = null;
+    setIsPanning(false);
     setPolyPoints([]);
     setPreview(null);
     setGuides([]);
@@ -118,9 +159,9 @@ export function LayoutCanvas() {
     onCancelDraw: handleCancelDraw,
   });
 
-  // Sync cameraRef whenever viewport store or exact canvas CSS dimensions update
+  // Sync cameraRef whenever viewport store or exact canvas CSS dimensions update (when not panning)
   useEffect(() => {
-    if (dragRef.current?.mode !== 'pan') {
+    if (interactionRef.current.mode !== 'panning') {
       cameraRef.current = viewportToDbuCamera(viewport, size);
     }
   }, [viewport, size]);
@@ -221,29 +262,24 @@ export function LayoutCanvas() {
       );
       cameraRef.current = nextCam;
       scheduleDraw();
-      const ls = useLayoutStore.getState();
-      ls.setViewport(dbuCameraToViewport(nextCam, curSize));
-      samplePointerCoords(canvas, curSize, e.clientX, e.clientY, nextCam);
+      useLayoutStore.getState().setViewport(dbuCameraToViewport(nextCam, curSize));
+      screenToWorld(e.clientX, e.clientY, nextCam);
     };
     canvas.addEventListener('wheel', onWheelNative, { passive: false });
     return () => {
       canvas.removeEventListener('wheel', onWheelNative);
     };
-  }, [scheduleDraw]);
+  }, [scheduleDraw, screenToWorld]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const info = samplePointerCoords(
-      canvasRef.current,
-      sizeRef.current,
-      e.clientX,
-      e.clientY,
-      cameraRef.current,
-    );
+    const info = screenToWorld(e.clientX, e.clientY);
     const out = handleCanvasPointerDown(
       e.button,
       e.shiftKey,
       spaceDownRef.current,
       polyPointsRef.current,
+      activeToolRef.current,
+      cellShapesRef.current,
       info,
     );
     if (out.capture) {
@@ -262,29 +298,26 @@ export function LayoutCanvas() {
       previewRef.current = out.preview;
       setPreview(out.preview);
     }
-    if (out.drag) dragRef.current = out.drag;
+    if (out.drag) {
+      interactionRef.current = out.drag;
+      setIsPanning(out.drag.mode === 'panning');
+    }
     scheduleDraw();
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const info = samplePointerCoords(
-      canvasRef.current,
-      sizeRef.current,
-      e.clientX,
-      e.clientY,
-      cameraRef.current,
-    );
+    const info = screenToWorld(e.clientX, e.clientY);
     if (!info.curCell) return;
     guidesRef.current = info.snapped.guides;
     setGuides(info.snapped.guides);
-    const moveOut = handleCanvasPointerMove(info, polyPointsRef.current, dragRef.current);
+    const moveOut = handleCanvasPointerMove(info, polyPointsRef.current, interactionRef.current);
     if (moveOut.nextCam) {
       cameraRef.current = moveOut.nextCam;
       scheduleDraw();
       info.ls.setViewport(dbuCameraToViewport(moveOut.nextCam, info.curSize));
       return;
     }
-    if (moveOut.preview) {
+    if (moveOut.preview !== undefined) {
       previewRef.current = moveOut.preview;
       setPreview(moveOut.preview);
     }
@@ -292,8 +325,11 @@ export function LayoutCanvas() {
   };
 
   const endDrag = (e: React.PointerEvent<HTMLCanvasElement>, commit: boolean) => {
-    const drag = dragRef.current;
-    dragRef.current = null;
+    const drag = interactionRef.current;
+    // Sample while drag state is still active so moved/resized shapes stay excluded from snap targets
+    const info = drag.mode !== 'idle' && commit ? screenToWorld(e.clientX, e.clientY) : null;
+    interactionRef.current = IDLE_DRAG;
+    setIsPanning(false);
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -301,14 +337,7 @@ export function LayoutCanvas() {
     } catch {
       // Ignore if pointer was never captured
     }
-    if (drag && commit) {
-      const info = samplePointerCoords(
-        canvasRef.current,
-        sizeRef.current,
-        e.clientX,
-        e.clientY,
-        cameraRef.current,
-      );
+    if (info) {
       finishCanvasDrag(drag, info);
     }
     previewRef.current = null;
@@ -317,15 +346,19 @@ export function LayoutCanvas() {
   };
 
   const onDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const info = samplePointerCoords(
-      canvasRef.current,
-      sizeRef.current,
-      e.clientX,
-      e.clientY,
-      cameraRef.current,
-    );
+    interactionRef.current = IDLE_DRAG;
+    setIsPanning(false);
+    const info = screenToWorld(e.clientX, e.clientY);
     handleCanvasDoubleClick(info, polyPointsRef.current, handleCancelDraw);
   };
+
+  const cursorClass = isPanning
+    ? 'cursor-grabbing'
+    : spaceDown
+      ? 'cursor-grab'
+      : activeTool === 'select'
+        ? 'cursor-default'
+        : 'cursor-crosshair';
 
   return (
     <div
@@ -343,23 +376,18 @@ export function LayoutCanvas() {
           endDrag(e, false);
         }}
         onLostPointerCapture={() => {
-          if (dragRef.current) {
-            dragRef.current = null;
+          if (interactionRef.current.mode !== 'idle') {
+            interactionRef.current = IDLE_DRAG;
+            setIsPanning(false);
             previewRef.current = null;
             setPreview(null);
           }
         }}
         onContextMenu={(e) => {
-          if (dragRef.current?.mode === 'pan') e.preventDefault();
+          if (interactionRef.current.mode === 'panning') e.preventDefault();
         }}
         onDoubleClick={onDoubleClick}
-        className={`block h-full w-full touch-none select-none ${
-          spaceDown
-            ? 'cursor-grab'
-            : activeTool === 'select'
-              ? 'cursor-default'
-              : 'cursor-crosshair'
-        }`}
+        className={`block h-full w-full touch-none select-none ${cursorClass}`}
       />
       <InputDebugOverlay />
     </div>
