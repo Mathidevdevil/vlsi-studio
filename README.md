@@ -4,7 +4,7 @@
 
 A free, browser-based educational IC design environment requiring no login and no installation.
 
-> **Educational Notice:** VLSI Studio uses a generic 180nm-style educational CMOS process (`1 DBU = 1 nm`, `λ = 90 nm`). It is **not** a foundry PDK or commercial signoff tool.
+> **Educational Notice:** VLSI Studio uses a generic 180nm-style educational CMOS process (`1 DBU = 1 nm`, `λ = 90 nm`). It is **not** a foundry PDK or commercial signoff tools.
 
 ## Architecture
 
@@ -57,7 +57,7 @@ npm run test:e2e    # Run Playwright end-to-end smoke test
 npm run build       # Production build (dist/)
 ```
 
-## Deploy (Vercel)
+## Deploys (Vercel)
 
 Included [vercel.json](./vercel.json) configures Vite static builds (`npm run build` -> `dist`) with SPA fallback rewrites, so connecting this repository to Vercel deploys with zero extra setup. An optional Dockerized Tier-2 OpenLane backend lives in [backend/openlane-service/](./backend/openlane-service/).
 
