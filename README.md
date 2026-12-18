@@ -70,4 +70,4 @@ Included [vercel.json](./vercel.json) configures Vite static builds (`npm run bu
 
 ## Acknowledgments
 
-Workspace layout, multi-PDK educational stacks, and template inspirations were drawn from **EEENHUB Open Web Labs (eeenhub.com/vlsi)**, implemented from scratch in original TypeScript.
+Workspace layout, multi-PDK educational stacks, and template inspirations were drawn from **EEENHUB Open Web Labs (eeenhub.com/vlsi)**, implemented from scratch in original TypeScripts.
