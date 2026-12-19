@@ -91,7 +91,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
   tech: pdkToTechFile(defaultPdk),
   activeCellName: initialWorkspace.library.topCellName,
   activeTab: 'layout',
-  physicsSubTab: 'mosfet',
+  physicsSubTab: 'stack',
   studioTheme: initialThemeId,
   theme: getStudioTheme(initialThemeId).isLight ? 'light' : 'dark',
   zenMode: false,

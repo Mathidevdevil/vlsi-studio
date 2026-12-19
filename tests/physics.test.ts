@@ -4,6 +4,13 @@ import {
   computeMosfetPhysicsPlots,
   computePnJunction,
 } from '../src/physics/equations';
+import {
+  TECH_STACK_SKY130A,
+  buildMergedEdgePositions,
+  buildPdkProcessStack,
+  computeLayerZSpan,
+  resolveContactLowerLayer,
+} from '../src/physics/techStack';
 
 describe('Device Physics Equations (Phase 7)', () => {
   it('computes MOS capacitor regimes (accumulation, depletion, inversion) and Vth', () => {
@@ -65,5 +72,60 @@ describe('Device Physics Equations (Phase 7)', () => {
     });
     expect(sat.region).toBe('saturation');
     expect(sat.idsMa).toBeGreaterThan(triode.idsMa);
+  });
+
+  it('maintains SKY130A stackup order, gate-oxide clearance, and exact via continuity across zScale and explode', () => {
+    const stack = buildPdkProcessStack('sky130A');
+    const diff = stack.ndiff;
+    const poly = stack.poly;
+    const m1 = stack.metal1;
+    const m2 = stack.metal2;
+    const m5 = stack.metal5;
+    const via1 = stack.via1;
+    const via4 = stack.via4;
+    const contact = stack.contact;
+    if (!diff || !poly || !m1 || !m2 || !m5 || !via1 || !via4 || !contact) {
+      throw new Error('Missing expected SKY130A stack layers');
+    }
+
+    // Gate oxide offset prevents poly/diff Z-fighting
+    expect(poly.zMinUm).toBeGreaterThan(diff.zMaxUm);
+    expect(TECH_STACK_SKY130A.length).toBeGreaterThan(10);
+
+    // Exact via continuity across zScale=3.0 and exploded view 60%
+    for (const exp of [0, 0.6, 1.0]) {
+      const m1Span = computeLayerZSpan(m1, stack, 3.0, exp);
+      const m2Span = computeLayerZSpan(m2, stack, 3.0, exp);
+      const v1Span = computeLayerZSpan(via1, stack, 3.0, exp);
+      expect(v1Span.zMinUm).toBeCloseTo(m1Span.zMaxUm, 6);
+      expect(v1Span.zMaxUm).toBeCloseTo(m2Span.zMinUm, 6);
+
+      const polySpan = computeLayerZSpan(poly, stack, 3.0, exp);
+      const diffSpan = computeLayerZSpan(diff, stack, 3.0, exp);
+      const cPoly = computeLayerZSpan(contact, stack, 3.0, exp, 'poly');
+      const cDiff = computeLayerZSpan(contact, stack, 3.0, exp, 'ndiff');
+      expect(cPoly.zMinUm).toBeCloseTo(polySpan.zMaxUm, 6);
+      expect(cPoly.zMaxUm).toBeCloseTo(m1Span.zMinUm, 6);
+      expect(cDiff.zMinUm).toBeCloseTo(diffSpan.zMaxUm, 6);
+      expect(cDiff.zMaxUm).toBeCloseTo(m1Span.zMinUm, 6);
+    }
+
+    expect(
+      resolveContactLowerLayer({ x1: 100, y1: 100, x2: 200, y2: 200 }, [
+        { x1: 50, y1: 120, x2: 250, y2: 180 },
+      ]),
+    ).toBe('poly');
+    expect(
+      resolveContactLowerLayer({ x1: 100, y1: 100, x2: 200, y2: 200 }, [
+        { x1: 500, y1: 500, x2: 600, y2: 600 },
+      ]),
+    ).toBe('ndiff');
+
+    const edges = buildMergedEdgePositions([{ cx: 0, cy: 1, cz: 0, w: 2, h: 1, d: 2 }]);
+    expect(edges.length).toBe(72);
+
+    const p45 = buildPdkProcessStack('freepdk45');
+    expect(p45.metal6).toBeDefined();
+    expect(p45.metal1?.zMinUm ?? 99).toBeLessThan(m1.zMinUm);
   });
 });

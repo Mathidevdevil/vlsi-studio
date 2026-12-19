@@ -82,9 +82,7 @@ function CurveChart({
 const FAMILY_COLORS = ['#64748b', '#38bdf8', '#34d399', '#f472b6'];
 
 export function PhysicsView() {
-  const activeCellName = useDesignStore((s) => s.activeCellName);
   const subTab = useDesignStore((s) => s.physicsSubTab);
-  const setSubTab = useDesignStore((s) => s.setPhysicsSubTab);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const [wUm, setWUm] = useState(1.8);
@@ -109,56 +107,23 @@ export function PhysicsView() {
     [dopingExp, lUm, shortChannel, toxNm, vds, vgs, wUm],
   );
 
-  return (
-    <div className="space-y-3.5 p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="eda-input flex gap-1 rounded-xl border p-1 text-xs">
-          {(
-            [
-              ['mosfet', '3D MOSFET & IV Curves'],
-              ['bands', 'MOS-Cap Bands & PN Junction'],
-              ['stack', '3D Layout Stack'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setSubTab(id);
-              }}
-              className={`rounded-lg border border-transparent px-3 py-1.5 text-[11px] font-medium transition ${
-                subTab === id
-                  ? 'eda-active-chip font-semibold'
-                  : 'eda-muted eda-hover hover:text-[var(--vlsi-text)]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+  if (subTab === 'stack') {
+    return <Layout3DStackView />;
+  }
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setSubTab('stack');
-            }}
-            className="rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
-            title="Inspect active cell in 3D Layout Stack"
-          >
-            3D Cell: {activeCellName}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setHelpOpen(true);
-            }}
-            className="eda-input eda-hover inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-xs font-medium"
-          >
-            <HelpCircle className="h-3.5 w-3.5 text-sky-400" />
-            Equations Help
-          </button>
-        </div>
+  return (
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+      <div className="flex items-center justify-end">
+        <button
+          type="button"
+          onClick={() => {
+            setHelpOpen(true);
+          }}
+          className="eda-input eda-hover inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-xs font-medium"
+        >
+          <HelpCircle className="h-3.5 w-3.5 text-sky-400" />
+          Equations Help
+        </button>
       </div>
 
       {subTab === 'mosfet' && (
@@ -319,7 +284,6 @@ export function PhysicsView() {
       )}
 
       {subTab === 'bands' && <BandAndPnView />}
-      {subTab === 'stack' && <Layout3DStackView />}
 
       <PhysicsHelpModal
         open={helpOpen}
