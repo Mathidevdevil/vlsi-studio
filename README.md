@@ -59,7 +59,7 @@ npm run build       # Production build (dist/)
 
 ## Deploys (Vercel)
 
-Included [vercel.json](./vercel.json) configures Vite static builds (`npm run build` -> `dist`) with SPA fallback rewrites, so connecting this repository to Vercel deploys with zero extra setup. An optional Dockerized Tier-2 OpenLane backend lives in [backend/openlane-service/](./backend/openlane-service/).
+Included [vercel.json](./vercel.json) configures Vite static builds (`npm run build` -> `dist`) with SPA fallback rewrites, so connecting this repository to Vercel deploys with zero extra setup. An optional Dockerized Tier-2 OpenLane backend lives in [backend/openlane-service/](./backend/openlane-service/). Update 3D design
 
 ## Roadmap
 
