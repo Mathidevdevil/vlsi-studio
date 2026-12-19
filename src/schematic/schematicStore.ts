@@ -4,7 +4,7 @@ import { SchematicUndoStack, type SchematicCommand } from './commands';
 import { createEmptySchematicProject } from './defaults';
 import type { SchematicProject, SchematicSheet, SymbolKind } from './types';
 
-export type SchematicTool = 'select' | 'wire' | 'label' | 'place';
+export type SchematicTool = 'select' | 'wire' | 'label' | 'place' | 'zoombox';
 
 export interface SchematicStore {
   project: SchematicProject;

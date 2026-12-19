@@ -5,6 +5,7 @@ import { defaultPropertiesForKind } from './symbols';
 import type { SchematicInstance, SchematicProject, SchematicSheet, SymbolKind } from './types';
 import {
   hitTestSchematic,
+  normalizeSchRect,
   selectSchematicByBox,
   type SampledSchPoint,
   type SchRect,
@@ -33,6 +34,11 @@ export type SchInteraction =
   | {
       readonly mode: 'marquee';
       readonly startRaw: { readonly x: number; readonly y: number };
+    }
+  | {
+      readonly mode: 'zoombox';
+      readonly startRaw: { readonly x: number; readonly y: number };
+      readonly startCss: { readonly x: number; readonly y: number };
     };
 
 export const IDLE_SCH_INTERACTION: SchInteraction = { mode: 'idle' };
@@ -172,7 +178,7 @@ export function processSchPointerDown(input: SchPointerDownInput): SchPointerDow
     input.project.customSymbols,
     pt.rawX,
     pt.rawY,
-    8,
+    12,
     camera.zoom,
   );
   if (hit) {
@@ -203,6 +209,19 @@ export function processSchPointerDown(input: SchPointerDownInput): SchPointerDow
     return { interaction: IDLE_SCH_INTERACTION, capture: false, isPanning: false };
   }
 
+  if (tool === 'zoombox') {
+    return {
+      capture: true,
+      isPanning: false,
+      nextMarquee: { x1: pt.rawX, y1: pt.rawY, x2: pt.rawX, y2: pt.rawY },
+      interaction: {
+        mode: 'zoombox',
+        startRaw: { x: pt.rawX, y: pt.rawY },
+        startCss: { x: pt.cssX, y: pt.cssY },
+      },
+    };
+  }
+
   if (!shiftKey) input.setSelectedIds([]);
   return {
     capture: true,
@@ -220,7 +239,7 @@ export function commitSchPointerUp(
   selectedIds: readonly string[],
   executeCommand: (cmd: SchematicCommand) => void,
   setSelectedIds: (ids: readonly string[]) => void,
-): { clearWire?: boolean } {
+): { clearWire?: boolean; zoomBox?: SchRect } {
   if (drag.mode === 'moving') {
     const dx = pt.x - drag.startWorld.x;
     const dy = pt.y - drag.startWorld.y;
@@ -237,6 +256,12 @@ export function commitSchPointerUp(
     if (pt.x !== drag.startWorld.x || pt.y !== drag.startWorld.y) {
       commitOrthogonalWire(sheet.name, drag.startWorld, { x: pt.x, y: pt.y }, executeCommand);
       return { clearWire: true };
+    }
+    return {};
+  }
+  if (drag.mode === 'zoombox') {
+    if (Math.hypot(pt.cssX - drag.startCss.x, pt.cssY - drag.startCss.y) >= 8) {
+      return { zoomBox: normalizeSchRect(drag.startRaw.x, drag.startRaw.y, pt.rawX, pt.rawY) };
     }
     return {};
   }
@@ -282,12 +307,48 @@ export function applySchTransformOp(
   }
 }
 
-export function downloadSchematicJson(project: SchematicProject): void {
-  const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${project.activeSheetName}.sch.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+export interface SchMoveOutcome {
+  readonly nextCam?: SchematicCamera;
+  readonly movingPositions?: Record<string, { x: number; y: number }>;
+  readonly marqueeRect?: SchRect;
+}
+
+export function computeSchPointerMove(drag: SchInteraction, pt: SampledSchPoint): SchMoveOutcome {
+  if (drag.mode === 'panning') {
+    return {
+      nextCam: {
+        panX: drag.startCam.panX + (pt.cssX - drag.startCss.x),
+        panY: drag.startCam.panY + (pt.cssY - drag.startCss.y),
+        zoom: drag.startCam.zoom,
+      },
+    };
+  }
+  if (drag.mode === 'moving') {
+    const dx = pt.x - drag.startWorld.x;
+    const dy = pt.y - drag.startWorld.y;
+    const movingPositions: Record<string, { x: number; y: number }> = {};
+    for (const inst of drag.initialInstances) {
+      movingPositions[inst.id] = { x: inst.x + dx, y: inst.y + dy };
+    }
+    return { movingPositions };
+  }
+  if (drag.mode === 'marquee' || drag.mode === 'zoombox') {
+    return { marqueeRect: { x1: drag.startRaw.x, y1: drag.startRaw.y, x2: pt.rawX, y2: pt.rawY } };
+  }
+  return {};
+}
+
+export function computeSchDragDelta(
+  drag: SchInteraction,
+  pt: SampledSchPoint,
+  wireStart: { readonly x: number; readonly y: number } | null,
+): { readonly x: number; readonly y: number } | null {
+  if (wireStart) return { x: pt.x - wireStart.x, y: pt.y - wireStart.y };
+  if (drag.mode === 'moving') {
+    return { x: pt.x - drag.startWorld.x, y: pt.y - drag.startWorld.y };
+  }
+  if (drag.mode === 'marquee' || drag.mode === 'zoombox') {
+    return { x: Math.round(pt.rawX - drag.startRaw.x), y: Math.round(pt.rawY - drag.startRaw.y) };
+  }
+  return null;
 }

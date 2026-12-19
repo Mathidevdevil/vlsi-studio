@@ -34,14 +34,14 @@ export function SchematicEditor() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="eda-surface flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold">Schematic Composer</span>
+      <div className="eda-surface flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs">
+        <div className="flex items-center gap-2.5">
+          <span className="font-semibold tracking-tight">Schematic Composer</span>
           <span
-            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] ${
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
               ercCount === 0
-                ? 'bg-emerald-500/15 text-emerald-400'
-                : 'bg-amber-500/20 text-amber-300'
+                ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-400'
+                : 'border-amber-500/35 bg-amber-500/15 text-amber-400'
             }`}
           >
             {ercCount === 0 ? (
@@ -51,21 +51,23 @@ export function SchematicEditor() {
             )}
             ERC: {ercCount === 0 ? 'Clean' : `${ercCount} warning(s)`}
           </span>
-          <span className="hidden opacity-70 sm:inline">Shortcut: R = Rotate selected</span>
+          <span className="eda-muted hidden items-center gap-1 text-[11px] sm:inline-flex">
+            <span className="eda-kbd">R</span> Rotate <span className="eda-kbd">F</span> Fit
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleRunLvs}
-            className="eda-panel rounded border px-2.5 py-1 text-[11px] hover:bg-slate-500/15"
+            className="eda-input eda-hover rounded-lg border px-2.5 py-1 text-[11px] font-medium transition"
           >
             Run LVS vs Layout
           </button>
           <button
             type="button"
             onClick={handleSyncToSpice}
-            className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
+            className="eda-active-chip inline-flex items-center gap-1 rounded-lg border px-3 py-1 text-[11px] font-semibold transition hover:brightness-110"
           >
             <Play className="h-3 w-3" />
             Sync to SPICE

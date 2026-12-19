@@ -3,18 +3,24 @@
 @tailwind utilities;
 
 :root {
-  --vlsi-bg: #080a0f;
-  --vlsi-surface: #0e1118;
-  --vlsi-panel: #0e1118;
-  --vlsi-input: #151a24;
-  --vlsi-border: rgba(255, 255, 255, 0.08);
-  --vlsi-text: #e2e8f0;
-  --vlsi-text-sec: #94a3b8;
-  --vlsi-muted: #64748b;
+  --vlsi-bg: #121418;
+  --vlsi-surface: #1a1d24;
+  --vlsi-surface-2: #1f232c;
+  --vlsi-panel: #161920;
+  --vlsi-input: #121418;
+  --vlsi-hover: #232833;
+  --vlsi-border: #2b303b;
+  --vlsi-border-strong: #3a4150;
+  --vlsi-text: #e5eaf0;
+  --vlsi-text-sec: #9ba6b8;
+  --vlsi-muted: #6d7788;
   --vlsi-accent: #38bdf8;
   --vlsi-accent-bg: rgba(56, 189, 248, 0.14);
-  --vlsi-accent-border: rgba(56, 189, 248, 0.45);
-  --vlsi-canvas: #080a0f;
+  --vlsi-accent-border: #38bdf8;
+  --vlsi-canvas: #121418;
+  --vlsi-code-bg: #101216;
+  --vlsi-shadow: none;
+  --vlsi-glow: none;
 }
 
 @layer base {
@@ -26,14 +32,17 @@
     background-color: var(--vlsi-bg);
     color: var(--vlsi-text);
     font-size: 12px;
+    line-height: 1.4;
     font-family:
       Inter,
+      'Plus Jakarta Sans',
       system-ui,
       -apple-system,
       BlinkMacSystemFont,
       'Segoe UI',
       Roboto,
       sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
 
   code,
@@ -42,6 +51,34 @@
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--vlsi-border-strong) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--vlsi-border-strong);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--vlsi-muted);
+  }
+}
+
+.eda-bg {
+  background-color: var(--vlsi-bg);
+  color: var(--vlsi-text);
 }
 
 .eda-surface {
@@ -56,10 +93,41 @@
   border-color: var(--vlsi-border);
 }
 
+.eda-card {
+  background-color: var(--vlsi-surface);
+  color: var(--vlsi-text);
+  border: 1px solid var(--vlsi-border);
+  border-radius: 3px;
+}
+
+.eda-elevated {
+  background-color: var(--vlsi-surface-2);
+  color: var(--vlsi-text);
+  border-color: var(--vlsi-border-strong);
+}
+
+.eda-glass {
+  background-color: var(--vlsi-surface);
+  color: var(--vlsi-text);
+  border-color: var(--vlsi-border-strong);
+}
+
 .eda-input {
   background-color: var(--vlsi-input);
   color: var(--vlsi-text);
   border-color: var(--vlsi-border);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.eda-input:focus-visible {
+  outline: none;
+  border-color: var(--vlsi-accent);
+}
+
+.eda-hover:hover {
+  background-color: var(--vlsi-hover);
 }
 
 .eda-active-chip {
@@ -68,7 +136,22 @@
   color: var(--vlsi-accent);
 }
 
-.eda-bg {
-  background-color: var(--vlsi-bg);
-  color: var(--vlsi-text);
+.eda-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  min-width: 16px;
+  height: 15px;
+  border-radius: 2px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--vlsi-text-sec);
+  background-color: var(--vlsi-input);
+  border: 1px solid var(--vlsi-border);
+}
+
+.eda-muted {
+  color: var(--vlsi-text-sec);
 }

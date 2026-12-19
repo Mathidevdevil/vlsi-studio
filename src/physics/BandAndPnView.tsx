@@ -38,9 +38,9 @@ export function BandAndPnView() {
     }).join(' ');
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-3.5 lg:grid-cols-2">
       {/* MOS-Capacitor Band Diagram */}
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-slate-900">
+      <section className="eda-card space-y-3 p-4 text-xs">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold">MOS-Capacitor Energy Bands</h3>
           <span
@@ -171,7 +171,7 @@ export function BandAndPnView() {
           </label>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 rounded bg-slate-100 p-2 font-mono text-[11px] dark:bg-slate-800/60">
+        <div className="eda-input grid grid-cols-3 gap-2 rounded-lg border p-2.5 font-mono text-[11px]">
           <div>Vth = {mosCap.vth.toFixed(3)} V</div>
           <div>Cox = {mosCap.coxFfPerUm2.toFixed(2)} fF/µm²</div>
           <div>Wd = {mosCap.depletionWidthNm.toFixed(1)} nm</div>
@@ -179,7 +179,7 @@ export function BandAndPnView() {
       </section>
 
       {/* PN Junction Calculator */}
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-slate-900">
+      <section className="eda-card space-y-3 p-4 text-xs">
         <h3 className="text-sm font-semibold">PN-Junction Depletion &amp; Capacitance</h3>
 
         <div className="rounded-lg bg-slate-950 p-4">
@@ -258,7 +258,7 @@ export function BandAndPnView() {
           </label>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 rounded bg-slate-100 p-2 font-mono text-[11px] dark:bg-slate-800/60">
+        <div className="eda-input grid grid-cols-2 gap-2 rounded-lg border p-2.5 font-mono text-[11px]">
           <div>Vbi = {pn.vbiV.toFixed(3)} V</div>
           <div>
             xp / xn = {pn.xpNm.toFixed(1)} / {pn.xnNm.toFixed(1)} nm

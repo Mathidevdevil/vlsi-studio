@@ -17,12 +17,12 @@ export function ToastContainer() {
         <div
           key={t.id}
           role="status"
-          className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur ${
+          className={`flex items-center justify-between gap-2 rounded-[2px] border px-2.5 py-1.5 text-xs ${
             t.kind === 'error'
-              ? 'border-red-500/40 bg-red-950/90 text-red-100'
+              ? 'border-red-500/40 bg-[#2a1216] text-red-100'
               : t.kind === 'success'
-                ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-100'
-                : 'border-slate-700 bg-slate-900/95 text-slate-100'
+                ? 'border-emerald-500/40 bg-[#10261e] text-emerald-100'
+                : 'eda-elevated'
           }`}
         >
           <span className="flex items-center gap-2">

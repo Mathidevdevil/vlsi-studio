@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { SchematicMinimap } from './SchematicMinimap';
 import { SCHEMATIC_GRID } from './symbols';
 import { SymbolSvg } from './SymbolSvg';
 import type { SchematicProject, SchematicSheet } from './types';
 import type { SchematicTool } from './schematicStore';
 import {
+  SCH_LOD_DETAIL_ZOOM,
+  SCH_MIN_ZOOM,
   normalizeSchRect,
+  type SchHitResult,
   type SchRect,
   type SchScreenSize,
   type SchematicCamera,
+  type SnappedSchPin,
 } from './viewport';
 
 interface SchematicSvgCanvasProps {
@@ -15,17 +20,21 @@ interface SchematicSvgCanvasProps {
   readonly sheet: SchematicSheet | undefined;
   readonly activeTool: SchematicTool;
   readonly selectedIds: readonly string[];
+  readonly hoveredHit: SchHitResult | null;
   readonly highlightedNet: string | null;
   readonly wireNetMap: Readonly<Record<string, string>>;
   readonly junctions: ReadonlyArray<{ x: number; y: number }>;
   readonly camera: SchematicCamera;
   readonly wireStart: { x: number; y: number } | null;
   readonly cursorPt: { x: number; y: number };
+  readonly snappedPin: SnappedSchPin | null;
   readonly cursorVisible: boolean;
   readonly movingPositions: Readonly<Record<string, { x: number; y: number }>>;
   readonly marqueeRect: SchRect | null;
   readonly spaceDown: boolean;
   readonly isPanning: boolean;
+  readonly minimapOpen: boolean;
+  readonly onPanToWorld: (wx: number, wy: number) => void;
   readonly onSvgRef: (el: SVGSVGElement | null) => void;
   readonly onContainerResize: (size: SchScreenSize) => void;
   readonly onWheelZoom: (
@@ -48,17 +57,21 @@ export function SchematicSvgCanvas({
   sheet,
   activeTool,
   selectedIds,
+  hoveredHit,
   highlightedNet,
   wireNetMap,
   junctions,
   camera,
   wireStart,
   cursorPt,
+  snappedPin,
   cursorVisible,
   movingPositions,
   marqueeRect,
   spaceDown,
   isPanning,
+  minimapOpen,
+  onPanToWorld,
   onSvgRef,
   onContainerResize,
   onWheelZoom,
@@ -110,8 +123,9 @@ export function SchematicSvgCanvas({
     };
   }, [onWheelZoom]);
 
-  const safeZoom = Math.max(0.2, camera.zoom);
+  const safeZoom = Math.max(SCH_MIN_ZOOM, camera.zoom);
   const invZ = 1 / safeZoom;
+  const showDetail = camera.zoom >= SCH_LOD_DETAIL_ZOOM;
   const visLeft = Math.floor((-camera.panX / safeZoom - 1000) / SCHEMATIC_GRID) * SCHEMATIC_GRID;
   const visTop = Math.floor((-camera.panY / safeZoom - 1000) / SCHEMATIC_GRID) * SCHEMATIC_GRID;
   const visW = Math.ceil(size.width / safeZoom) + 2000;
@@ -121,9 +135,11 @@ export function SchematicSvgCanvas({
     ? 'cursor-grabbing'
     : spaceDown
       ? 'cursor-grab'
-      : activeTool === 'select'
-        ? 'cursor-default'
-        : 'cursor-crosshair';
+      : activeTool === 'zoombox'
+        ? 'cursor-zoom-in'
+        : activeTool === 'select'
+          ? 'cursor-default'
+          : 'cursor-crosshair';
 
   const normMarquee = marqueeRect
     ? normalizeSchRect(marqueeRect.x1, marqueeRect.y1, marqueeRect.x2, marqueeRect.y2)
@@ -132,7 +148,8 @@ export function SchematicSvgCanvas({
   return (
     <div
       ref={containerRef}
-      className="relative flex h-full w-full min-h-[300px] overflow-hidden border-0 bg-slate-950 p-0 select-none md:col-span-7"
+      style={{ backgroundColor: 'var(--vlsi-canvas)' }}
+      className="relative flex h-full w-full min-h-[300px] overflow-hidden border-0 p-0 select-none md:col-span-7"
     >
       <svg
         ref={(el) => {
@@ -162,10 +179,13 @@ export function SchematicSvgCanvas({
           </pattern>
         </defs>
         <g transform={`translate(${camera.panX}, ${camera.panY}) scale(${camera.zoom})`}>
-          <rect x={visLeft} y={visTop} width={visW} height={visH} fill="url(#schGrid)" />
+          {showDetail && (
+            <rect x={visLeft} y={visTop} width={visW} height={visH} fill="url(#schGrid)" />
+          )}
 
           {sheet?.wires.map((w) => {
             const isSel = selectedIds.includes(w.id);
+            const isHov = hoveredHit?.kind === 'wire' && hoveredHit.id === w.id;
             const isHl = Boolean(highlightedNet && wireNetMap[w.id] === highlightedNet);
             return (
               <line
@@ -174,16 +194,17 @@ export function SchematicSvgCanvas({
                 y1={w.y1}
                 x2={w.x2}
                 y2={w.y2}
-                stroke={isHl ? '#fde047' : isSel ? '#38bdf8' : '#22c55e'}
-                strokeWidth={(isSel || isHl ? 3 : 2) * Math.min(1.5, Math.max(0.75, invZ))}
+                stroke={isHl ? '#fde047' : isSel ? '#38bdf8' : isHov ? '#7dd3fc' : '#22c55e'}
+                strokeWidth={
+                  (isSel || isHl ? 2.5 : isHov ? 2.2 : 1.75) * Math.min(4.0, Math.max(0.75, invZ))
+                }
                 strokeLinecap="round"
               />
             );
           })}
 
-          {junctions.map((j, i) => (
-            <circle key={i} cx={j.x} cy={j.y} r={3.5} fill="#22c55e" />
-          ))}
+          {showDetail &&
+            junctions.map((j, i) => <circle key={i} cx={j.x} cy={j.y} r={3.5} fill="#22c55e" />)}
 
           {sheet?.instances.map((inst) => {
             const pos = movingPositions[inst.id];
@@ -193,6 +214,8 @@ export function SchematicSvgCanvas({
                 key={inst.id}
                 inst={disp}
                 selected={selectedIds.includes(inst.id)}
+                hovered={hoveredHit?.kind === 'instance' && hoveredHit.id === inst.id}
+                showDetail={showDetail}
                 customSymbols={project.customSymbols}
               />
             );
@@ -201,13 +224,14 @@ export function SchematicSvgCanvas({
           {sheet?.labels.map((lbl) => {
             const isSel = selectedIds.includes(lbl.id);
             const isHl = highlightedNet === lbl.name;
+            if (!showDetail && !isSel && !isHl) return null;
             return (
               <text
                 key={lbl.id}
                 x={lbl.x + 4}
                 y={lbl.y - 4}
                 fill={isSel ? '#38bdf8' : isHl ? '#facc15' : '#fde047'}
-                fontSize={12}
+                fontSize={showDetail ? 12 : 11 * invZ}
                 fontWeight={isSel || isHl ? 700 : 500}
                 className="font-mono"
               >
@@ -232,11 +256,35 @@ export function SchematicSvgCanvas({
               y={normMarquee.y1}
               width={normMarquee.x2 - normMarquee.x1}
               height={normMarquee.y2 - normMarquee.y1}
-              fill="rgba(56, 189, 248, 0.12)"
-              stroke="#38bdf8"
+              fill={
+                activeTool === 'zoombox' ? 'rgba(250, 204, 21, 0.12)' : 'rgba(56, 189, 248, 0.12)'
+              }
+              stroke={activeTool === 'zoombox' ? '#facc15' : '#38bdf8'}
               strokeDasharray={`${4 * invZ} ${3 * invZ}`}
               strokeWidth={1.2 * invZ}
             />
+          )}
+
+          {snappedPin && (
+            <g className="pointer-events-none">
+              <circle
+                cx={snappedPin.x}
+                cy={snappedPin.y}
+                r={7 * invZ}
+                fill="rgba(34, 197, 94, 0.16)"
+                stroke="#22c55e"
+                strokeWidth={1.6 * invZ}
+              />
+              <text
+                x={snappedPin.x + 8 * invZ}
+                y={snappedPin.y - 6 * invZ}
+                fill="#4ade80"
+                fontSize={10 * invZ}
+                className="font-mono font-semibold"
+              >
+                {snappedPin.refDes}.{snappedPin.pinName}
+              </text>
+            </g>
           )}
 
           {cursorVisible && (
@@ -257,14 +305,27 @@ export function SchematicSvgCanvas({
                 stroke="rgba(56, 189, 248, 0.25)"
                 strokeWidth={invZ}
               />
-              <circle cx={cursorPt.x} cy={cursorPt.y} r={3.5 * invZ} fill="#38bdf8" />
+              <circle cx={cursorPt.x} cy={cursorPt.y} r={3.2 * invZ} fill="#38bdf8" />
             </g>
           )}
         </g>
       </svg>
 
-      <div className="pointer-events-none absolute right-2 bottom-1.5 rounded bg-slate-950/80 px-2 py-0.5 font-mono text-[10px] tabular-nums text-slate-400">
-        {cursorPt.x}, {cursorPt.y} · {Math.round(camera.zoom * 100)}%
+      {minimapOpen && (
+        <SchematicMinimap
+          sheet={sheet}
+          customSymbols={project.customSymbols}
+          selectedIds={selectedIds}
+          camera={camera}
+          canvasSize={size}
+          onPanToWorld={onPanToWorld}
+        />
+      )}
+
+      <div className="eda-panel pointer-events-none absolute right-2 bottom-2 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
+        {cursorPt.x}, {cursorPt.y}
+        {snappedPin ? ` · ${snappedPin.refDes}.${snappedPin.pinName}` : ''} ·{' '}
+        {Math.round(camera.zoom * 100)}%
       </div>
     </div>
   );

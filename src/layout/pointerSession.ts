@@ -10,6 +10,7 @@ import { nextLayoutId } from './actions';
 import {
   commitPolylineShape,
   computeDragPreview,
+  computeLayoutDragDelta,
   finishDragInteraction,
   orthoSnapNextPoint,
   promptAndPlaceLabelOrPort,
@@ -304,6 +305,7 @@ export function handleCanvasPointerMove(
     };
   }
   const prevPolyPt = polyPoints[polyPoints.length - 1];
+  ls.setDragDelta(computeLayoutDragDelta(drag, snapped.point, polyPoints));
   if (ls.activeTool === 'polygon' && prevPolyPt) {
     return {
       preview: {
@@ -338,6 +340,7 @@ export function handleCanvasPointerMove(
 
 export function finishCanvasDrag(drag: DragState, info: SampledPointer): void {
   const { sx, sy, curSize, vp, snapped, ds, ls, curCell } = info;
+  ls.setDragDelta(null);
   if (!curCell || drag.mode === 'idle' || drag.mode === 'panning') return;
   finishDragInteraction({
     drag,

@@ -44,11 +44,11 @@ export function RtlFloorplanParams({
             onChange={(e) => {
               onChangeUtil(Number(e.target.value));
             }}
-            className="eda-panel mt-1 w-full rounded border px-1.5 py-1 font-mono"
+            className="eda-input mt-1 w-full rounded-[2px] border px-1.5 py-1 font-mono"
           />
         </label>
         <label className="block">
-          <span className="opacity-75">Aspect Ratio</span>
+          <span className="eda-muted">Aspect Ratio</span>
           <input
             type="number"
             step={0.1}
@@ -58,11 +58,11 @@ export function RtlFloorplanParams({
             onChange={(e) => {
               onChangeAr(Number(e.target.value));
             }}
-            className="eda-panel mt-1 w-full rounded border px-1.5 py-1 font-mono"
+            className="eda-input mt-1 w-full rounded-[2px] border px-1.5 py-1 font-mono"
           />
         </label>
         <label className="block">
-          <span className="inline-flex items-center gap-1 opacity-75">
+          <span className="eda-muted inline-flex items-center gap-1">
             <Clock className="h-3 w-3" /> Clock (ns)
           </span>
           <input
@@ -73,25 +73,25 @@ export function RtlFloorplanParams({
             onChange={(e) => {
               onChangeClk(Number(e.target.value));
             }}
-            className="eda-panel mt-1 w-full rounded border px-1.5 py-1 font-mono"
+            className="eda-input mt-1 w-full rounded-[2px] border px-1.5 py-1 font-mono"
           />
         </label>
       </div>
 
       <div className="grid grid-cols-2 gap-2 text-[11px]">
         <label className="block">
-          Top Module
+          <span className="eda-muted">Top Module</span>
           <input
             type="text"
             value={topModule}
             onChange={(e) => {
               onChangeTop(e.target.value);
             }}
-            className="eda-panel mt-1 w-full rounded border px-2 py-1 font-mono"
+            className="eda-input mt-1 w-full rounded-[2px] border px-2 py-1 font-mono"
           />
         </label>
         <label className="block">
-          <span className="inline-flex items-center gap-1">
+          <span className="eda-muted inline-flex items-center gap-1">
             <Server className="h-3 w-3" /> OpenLane URL
             {backendStatus !== 'idle' && (
               <span className={backendStatus === 'online' ? 'text-emerald-400' : 'text-amber-400'}>
@@ -107,12 +107,12 @@ export function RtlFloorplanParams({
                 onChangeUrl(e.target.value);
               }}
               placeholder="http://localhost:8080"
-              className="eda-panel min-w-0 flex-1 rounded border px-2 py-1 font-mono"
+              className="eda-input min-w-0 flex-1 rounded-[2px] border px-2 py-1 font-mono"
             />
             <button
               type="button"
               onClick={onPing}
-              className="eda-panel rounded border px-1.5 py-1 text-[10px]"
+              className="eda-input eda-hover rounded-[2px] border px-2 py-1 text-[10px] font-medium"
             >
               Ping
             </button>

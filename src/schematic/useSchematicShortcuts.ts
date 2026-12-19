@@ -9,6 +9,7 @@ interface UseSchematicShortcutsOpts {
   readonly onSpaceChange: (down: boolean) => void;
   readonly onEscape: () => void;
   readonly onFitView: () => void;
+  readonly onFocusSearch: () => void;
   readonly setTool: (tool: SchematicTool) => void;
   readonly setSelectedIds: (ids: readonly string[]) => void;
   readonly executeCommand: (cmd: SchematicCommand) => void;
@@ -20,12 +21,18 @@ export function useSchematicShortcuts({
   onSpaceChange,
   onEscape,
   onFitView,
+  onFocusSearch,
   setTool,
   setSelectedIds,
   executeCommand,
 }: UseSchematicShortcutsOpts): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        onFocusSearch();
+        return;
+      }
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
       if (e.code === 'Space' && !e.repeat) {
@@ -34,9 +41,12 @@ export function useSchematicShortcuts({
       } else if (e.key === 'Escape') {
         onEscape();
         setTool('select');
-      } else if (e.key.toLowerCase() === 'f') {
+      } else if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         onFitView();
+      } else if (e.key.toLowerCase() === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setTool('zoombox');
       } else if (e.key.toLowerCase() === 'r' && sheet && selectedIds.length > 0) {
         e.preventDefault();
         for (const id of selectedIds) {
@@ -69,6 +79,7 @@ export function useSchematicShortcuts({
     executeCommand,
     onEscape,
     onFitView,
+    onFocusSearch,
     onSpaceChange,
     selectedIds,
     setSelectedIds,

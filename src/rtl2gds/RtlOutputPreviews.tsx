@@ -64,19 +64,23 @@ export function RtlOutputPreviews({
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className="rounded-lg border border-slate-200 bg-slate-950 p-2 dark:border-slate-800">
-        <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-300">
-          <span className="inline-flex items-center gap-1 font-medium">
-            <Layers className="h-3 w-3 text-emerald-400" />
+      <div className="eda-card p-2.5">
+        <div className="mb-1.5 flex items-center justify-between text-[11px]">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <Layers className="h-3.5 w-3.5 text-emerald-400" />
             Layout Preview ({cellName})
           </span>
-          <button type="button" onClick={onOpenLayout} className="text-emerald-400 hover:underline">
+          <button
+            type="button"
+            onClick={onOpenLayout}
+            className="font-medium text-emerald-400 hover:underline"
+          >
             Open Editor
           </button>
         </div>
         <svg
           viewBox={`${layoutData.bbox.x1 - 150} ${-layoutData.bbox.y2 - 150} ${lw + 300} ${lh + 300}`}
-          className="h-36 w-full rounded bg-slate-950"
+          className="h-36 w-full rounded-lg bg-[#05070c] ring-1 ring-white/5"
           aria-label={`${cellName} layout preview`}
         >
           {layoutData.shapes.map((fs, idx) => {
@@ -112,19 +116,23 @@ export function RtlOutputPreviews({
         </svg>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-slate-950 p-2 dark:border-slate-800">
-        <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-300">
-          <span className="inline-flex items-center gap-1 font-medium">
-            <Share2 className="h-3 w-3 text-sky-400" />
+      <div className="eda-card p-2.5">
+        <div className="mb-1.5 flex items-center justify-between text-[11px]">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <Share2 className="h-3.5 w-3.5 text-sky-400" />
             Schematic Preview ({project.activeSheetName})
           </span>
-          <button type="button" onClick={onOpenSchematic} className="text-sky-400 hover:underline">
+          <button
+            type="button"
+            onClick={onOpenSchematic}
+            className="font-medium text-sky-400 hover:underline"
+          >
             Open Editor
           </button>
         </div>
         <svg
           viewBox={`${schBox.x} ${schBox.y} ${schBox.w} ${schBox.h}`}
-          className="h-36 w-full rounded bg-slate-950"
+          className="h-36 w-full rounded-lg bg-[#05070c] ring-1 ring-white/5"
           aria-label={`${project.activeSheetName} schematic preview`}
         >
           {schSheet?.wires.map((w) => (

@@ -32,14 +32,17 @@ function CurveChart({
   const mapY = (y: number) => 145 - (Math.max(0, y) / maxY) * 120;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-      <div className="mb-1 flex items-center justify-between text-xs font-semibold">
+    <div className="eda-card p-3.5">
+      <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
         <span>{title}</span>
         <span className="font-mono text-[11px] text-amber-400">
           OP: ({opX.toFixed(2)}V, {opY.toFixed(3)}mA)
         </span>
       </div>
-      <svg viewBox="0 0 300 170" className="w-full rounded bg-slate-950">
+      <svg
+        viewBox="0 0 300 170"
+        className="w-full rounded-[2px] border border-[var(--vlsi-border)] bg-[#0f1116]"
+      >
         <line x1={38} y1={20} x2={38} y2={145} stroke="#475569" strokeWidth={1} />
         <line x1={38} y1={145} x2={285} y2={145} stroke="#475569" strokeWidth={1} />
         {series.map((s) => {
@@ -107,9 +110,9 @@ export function PhysicsView() {
   );
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-3.5 p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1 rounded-lg border border-slate-200 bg-white p-1 text-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="eda-input flex gap-1 rounded-xl border p-1 text-xs">
           {(
             [
               ['mosfet', '3D MOSFET & IV Curves'],
@@ -123,10 +126,10 @@ export function PhysicsView() {
               onClick={() => {
                 setSubTab(id);
               }}
-              className={`rounded-md px-3 py-1.5 font-medium transition ${
+              className={`rounded-lg border border-transparent px-3 py-1.5 text-[11px] font-medium transition ${
                 subTab === id
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  ? 'eda-active-chip font-semibold'
+                  : 'eda-muted eda-hover hover:text-[var(--vlsi-text)]'
               }`}
             >
               {label}
@@ -140,7 +143,7 @@ export function PhysicsView() {
             onClick={() => {
               setSubTab('stack');
             }}
-            className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 font-mono text-[11px] text-emerald-500 hover:bg-emerald-500/20"
+            className="rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
             title="Inspect active cell in 3D Layout Stack"
           >
             3D Cell: {activeCellName}
@@ -150,26 +153,26 @@ export function PhysicsView() {
             onClick={() => {
               setHelpOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="eda-input eda-hover inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-xs font-medium"
           >
-            <HelpCircle className="h-4 w-4 text-blue-400" />
+            <HelpCircle className="h-3.5 w-3.5 text-sky-400" />
             Equations Help
           </button>
         </div>
       </div>
 
       {subTab === 'mosfet' && (
-        <div className="grid gap-4 lg:grid-cols-12">
-          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-slate-900 lg:col-span-5">
+        <div className="grid gap-3 lg:grid-cols-12">
+          <div className="eda-card space-y-2.5 p-3 text-xs lg:col-span-5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">3D MOSFET Cross-Section</h2>
               <span
-                className={`rounded-full px-2.5 py-0.5 font-semibold uppercase ${
+                className={`rounded-[2px] border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
                   plots.region === 'saturation'
-                    ? 'bg-emerald-500/20 text-emerald-400'
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
                     : plots.region === 'triode'
-                      ? 'bg-amber-500/20 text-amber-400'
-                      : 'bg-slate-500/20 text-slate-300'
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+                      : 'eda-input eda-muted'
                 }`}
               >
                 {plots.region}

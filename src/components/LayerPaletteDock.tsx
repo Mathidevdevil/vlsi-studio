@@ -96,15 +96,15 @@ export function LayerPaletteDock() {
 
       {subTab === 'layers' ? (
         <>
-          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1">
+          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5">
             {pdk.layers.map((spec) => {
               const def = tech.layers[spec.id];
               const isSelected = activeLayer === spec.id;
               return (
                 <div
                   key={spec.id}
-                  className={`group flex h-[28px] items-center gap-1 rounded-md border px-1.5 transition ${
-                    isSelected ? 'eda-active-chip' : 'border-transparent hover:bg-slate-500/10'
+                  className={`group flex h-[26px] items-center gap-1.5 rounded-[2px] border px-1.5 ${
+                    isSelected ? 'eda-active-chip' : 'eda-hover border-transparent'
                   }`}
                 >
                   <button
@@ -126,9 +126,9 @@ export function LayerPaletteDock() {
                             : undefined,
                       }}
                     />
-                    <span className="truncate text-[12px] font-medium">{spec.name}</span>
+                    <span className="truncate text-[11.5px] font-medium">{spec.name}</span>
                   </button>
-                  <span className="shrink-0 font-mono text-[10px] opacity-45">{spec.hotkey}</span>
+                  <span className="eda-kbd shrink-0">{spec.hotkey}</span>
                   <button
                     type="button"
                     aria-label={`Toggle ${spec.name} visibility`}
@@ -162,29 +162,31 @@ export function LayerPaletteDock() {
             })}
           </div>
 
-          <div className="eda-surface flex items-center justify-between border-t px-2.5 py-1.5 font-mono text-[10px]">
+          <div className="eda-surface flex items-center justify-between border-t px-2.5 py-2 font-mono text-[10px]">
             <span className="truncate font-semibold">{activeSpec?.name ?? activeLayer}</span>
-            <span className="shrink-0 opacity-70">
+            <span className="eda-muted shrink-0">
               min {activeSpec?.minWidth ?? 2}λ ({(minWidthNm / 1000).toFixed(2)}µm)
             </span>
           </div>
         </>
       ) : (
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
-          <div className="text-[10px] opacity-75">Click a cell to place an instance:</div>
+          <div className="eda-muted text-[10px] font-medium uppercase tracking-wider">
+            Place Subcell Instance
+          </div>
           {Object.keys(library.cells).map((cname) => {
             const c = library.cells[cname];
             if (!c) return null;
             return (
-              <div key={cname} className="eda-surface rounded border p-1.5">
-                <div className="mb-1 flex items-center justify-between text-[11px] font-mono">
+              <div key={cname} className="eda-card p-2">
+                <div className="mb-1.5 flex items-center justify-between font-mono text-[11px]">
                   <span className="truncate font-semibold">{cname}</span>
                   <button
                     type="button"
                     onClick={() => {
                       setPlacingCellName(cname);
                     }}
-                    className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] text-white"
+                    className="eda-active-chip rounded-md border px-2 py-0.5 text-[10px] font-semibold transition hover:brightness-110"
                   >
                     Place
                   </button>

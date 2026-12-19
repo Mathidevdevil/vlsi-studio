@@ -102,8 +102,8 @@ export function LayoutToolStrip() {
       onClick={() => {
         setTool(id);
       }}
-      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border border-transparent transition ${
-        activeTool === id ? 'eda-active-chip' : 'opacity-75 hover:bg-slate-500/15 hover:opacity-100'
+      className={`inline-flex h-6 w-6 items-center justify-center rounded-[2px] border border-transparent ${
+        activeTool === id ? 'eda-active-chip' : 'eda-muted eda-hover hover:text-[var(--vlsi-text)]'
       }`}
     >
       <Icon className="h-3.5 w-3.5" />
@@ -111,10 +111,7 @@ export function LayoutToolStrip() {
   );
 
   return (
-    <div
-      className="eda-surface pointer-events-auto inline-flex flex-nowrap items-center gap-0.5 rounded-xl border px-1.5 py-1 text-xs shadow-2xl backdrop-blur-md"
-      style={{ opacity: 0.96 }}
-    >
+    <div className="eda-panel pointer-events-auto inline-flex flex-nowrap items-center gap-0.5 rounded-[3px] border px-1.5 py-0.5 text-xs">
       {/* Edit group */}
       {EDIT_TOOLS.map(renderToolBtn)}
       <button
@@ -122,7 +119,7 @@ export function LayoutToolStrip() {
         onClick={mergeSelectedSameLayer}
         title="Merge Selected Shapes (M)"
         aria-label="Merge Selected (M)"
-        className="inline-flex h-7 w-7 items-center justify-center rounded-lg opacity-75 transition hover:bg-slate-500/15 hover:opacity-100"
+        className="eda-hover inline-flex h-6 w-6 items-center justify-center rounded-[2px] opacity-80 hover:opacity-100"
       >
         <Combine className="h-3.5 w-3.5" />
       </button>
@@ -132,7 +129,7 @@ export function LayoutToolStrip() {
       {/* Draw group */}
       {DRAW_TOOLS.map(renderToolBtn)}
       {activeTool === 'path' && (
-        <label className="eda-input ml-0.5 inline-flex h-7 items-center gap-1 rounded-lg border px-1.5 font-mono text-[10px]">
+        <label className="eda-input ml-0.5 inline-flex h-6 items-center gap-1 rounded-[2px] border px-1.5 font-mono text-[10px]">
           <span className="opacity-65">W</span>
           <input
             type="number"
@@ -157,7 +154,7 @@ export function LayoutToolStrip() {
           type="button"
           onClick={clearRulers}
           title="Clear Rulers"
-          className="h-7 rounded-lg px-1.5 font-mono text-[10px] opacity-75 hover:bg-slate-500/15 hover:opacity-100"
+          className="eda-hover h-6 rounded-[2px] px-1.5 font-mono text-[10px] opacity-80 hover:opacity-100"
         >
           Clr
         </button>
@@ -172,7 +169,7 @@ export function LayoutToolStrip() {
         onClick={undo}
         title="Undo (Ctrl+Z)"
         aria-label="Undo"
-        className="inline-flex h-7 w-7 items-center justify-center rounded-lg opacity-75 hover:bg-slate-500/15 hover:opacity-100 disabled:opacity-30"
+        className="eda-hover inline-flex h-6 w-6 items-center justify-center rounded-[2px] opacity-80 hover:opacity-100 disabled:opacity-30"
       >
         <Undo2 className="h-3.5 w-3.5" />
       </button>
@@ -182,7 +179,7 @@ export function LayoutToolStrip() {
         onClick={redo}
         title="Redo (Ctrl+Y)"
         aria-label="Redo"
-        className="inline-flex h-7 w-7 items-center justify-center rounded-lg opacity-75 hover:bg-slate-500/15 hover:opacity-100 disabled:opacity-30"
+        className="eda-hover inline-flex h-6 w-6 items-center justify-center rounded-[2px] opacity-80 hover:opacity-100 disabled:opacity-30"
       >
         <Redo2 className="h-3.5 w-3.5" />
       </button>
@@ -193,11 +190,11 @@ export function LayoutToolStrip() {
         }}
         title="Zoom Out"
         aria-label="Zoom Out"
-        className="inline-flex h-7 w-7 items-center justify-center rounded-lg opacity-75 hover:bg-slate-500/15 hover:opacity-100"
+        className="eda-hover inline-flex h-6 w-6 items-center justify-center rounded-[2px] opacity-80 hover:opacity-100"
       >
         <ZoomOut className="h-3.5 w-3.5" />
       </button>
-      <span className="min-w-[42px] text-center font-mono text-[11px] opacity-80">
+      <span className="min-w-[40px] text-center font-mono text-[10.5px] tabular-nums opacity-85">
         {Math.round(viewport.scale * 1000)}%
       </span>
       <button
@@ -207,7 +204,7 @@ export function LayoutToolStrip() {
         }}
         title="Zoom In"
         aria-label="Zoom In"
-        className="inline-flex h-7 w-7 items-center justify-center rounded-lg opacity-75 hover:bg-slate-500/15 hover:opacity-100"
+        className="eda-hover inline-flex h-6 w-6 items-center justify-center rounded-[2px] opacity-80 hover:opacity-100"
       >
         <ZoomIn className="h-3.5 w-3.5" />
       </button>
@@ -216,7 +213,7 @@ export function LayoutToolStrip() {
         onClick={handleFit}
         title="Fit to View (F)"
         aria-label="Fit to View"
-        className="inline-flex h-7 items-center gap-1 rounded-lg px-2 font-mono text-[11px] opacity-80 hover:bg-slate-500/15 hover:opacity-100"
+        className="eda-hover inline-flex h-6 items-center gap-1 rounded-[2px] px-1.5 font-mono text-[10.5px] opacity-85 hover:opacity-100"
       >
         <Maximize2 className="h-3 w-3" />
         Fit

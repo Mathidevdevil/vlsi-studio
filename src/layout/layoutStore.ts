@@ -48,6 +48,25 @@ export interface LayoutClipboard {
 }
 
 export type InspectorDockTab = 'props' | 'hier' | 'ports' | 'drc' | 'view' | 'extract';
+export type BottomDrawerTab = 'console' | 'drc' | 'log';
+
+export interface SchematicReadout {
+  readonly x: number;
+  readonly y: number;
+  readonly delta: Point | null;
+  readonly grid: number;
+  readonly zoom: number;
+  readonly tool: string;
+  readonly snappedPin: string | null;
+}
+
+export interface ConsoleEntry {
+  readonly id: string;
+  readonly time: string;
+  readonly level: 'info' | 'warn' | 'error';
+  readonly source: string;
+  readonly message: string;
+}
 
 export interface LayoutEditorStore {
   activeTool: LayoutTool;
@@ -72,6 +91,12 @@ export interface LayoutEditorStore {
   rulers: readonly RulerLine[];
   placingCellName: string | null;
   cursorWorld: Point;
+  dragDelta: Point | null;
+  schematicReadout: SchematicReadout | null;
+  bottomDrawerOpen: boolean;
+  bottomDrawerTab: BottomDrawerTab;
+  bottomDrawerHeight: number;
+  consoleEntries: readonly ConsoleEntry[];
   drcMarkers: readonly OverlayMarker[];
   highlightedNetName: string | null;
   highlightedNetRects: readonly Rect[];
@@ -96,6 +121,14 @@ export interface LayoutEditorStore {
   setDockOpen: (side: 'left' | 'right', open: boolean) => void;
   setDockWidth: (side: 'left' | 'right', width: number) => void;
   setCursorWorld: (pt: Point) => void;
+  setDragDelta: (delta: Point | null) => void;
+  setSchematicReadout: (info: SchematicReadout | null) => void;
+  setBottomDrawerOpen: (open: boolean) => void;
+  toggleBottomDrawer: () => void;
+  setBottomDrawerTab: (tab: BottomDrawerTab) => void;
+  setBottomDrawerHeight: (height: number) => void;
+  appendConsoleLog: (level: ConsoleEntry['level'], source: string, message: string) => void;
+  clearConsoleLogs: () => void;
   toggleInputDebug: () => void;
   setInputDebugInfo: (info: InputDebugInfo | null) => void;
   setSelectedItems: (items: readonly SelectionItem[]) => void;
@@ -121,6 +154,15 @@ export interface LayoutEditorStore {
 }
 
 let rulerSeq = 0;
+let consoleSeq = 0;
+
+function nowTimeStamp(): string {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
 
 export const useLayoutStore = create<LayoutEditorStore>((set) => ({
   activeTool: 'select',
@@ -145,6 +187,20 @@ export const useLayoutStore = create<LayoutEditorStore>((set) => ({
   rulers: [],
   placingCellName: null,
   cursorWorld: { x: 0, y: 0 },
+  dragDelta: null,
+  schematicReadout: null,
+  bottomDrawerOpen: false,
+  bottomDrawerTab: 'console',
+  bottomDrawerHeight: 168,
+  consoleEntries: [
+    {
+      id: 'log_0',
+      time: nowTimeStamp(),
+      level: 'info',
+      source: 'studio',
+      message: 'VLSI Studio workstation ready (1 DBU = 1 nm).',
+    },
+  ],
   drcMarkers: [],
   highlightedNetName: null,
   highlightedNetRects: [],
@@ -187,6 +243,35 @@ export const useLayoutStore = create<LayoutEditorStore>((set) => ({
   },
   setCursorWorld: (pt) => {
     set({ cursorWorld: pt });
+  },
+  setDragDelta: (dragDelta) => {
+    set({ dragDelta });
+  },
+  setSchematicReadout: (schematicReadout) => {
+    set({ schematicReadout });
+  },
+  setBottomDrawerOpen: (bottomDrawerOpen) => {
+    set({ bottomDrawerOpen });
+  },
+  toggleBottomDrawer: () => {
+    set((s) => ({ bottomDrawerOpen: !s.bottomDrawerOpen }));
+  },
+  setBottomDrawerTab: (bottomDrawerTab) => {
+    set({ bottomDrawerTab, bottomDrawerOpen: true });
+  },
+  setBottomDrawerHeight: (height) => {
+    set({ bottomDrawerHeight: Math.max(100, Math.min(360, Math.round(height))) });
+  },
+  appendConsoleLog: (level, source, message) => {
+    set((s) => ({
+      consoleEntries: [
+        ...s.consoleEntries.slice(-199),
+        { id: `log_${++consoleSeq}`, time: nowTimeStamp(), level, source, message },
+      ],
+    }));
+  },
+  clearConsoleLogs: () => {
+    set({ consoleEntries: [] });
   },
   toggleInputDebug: () => {
     set((s) => ({ showInputDebug: !s.showInputDebug }));

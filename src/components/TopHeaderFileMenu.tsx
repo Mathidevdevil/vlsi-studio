@@ -83,30 +83,31 @@ export function TopHeaderFileMenu() {
         onClick={() => {
           setOpen((v) => !v);
         }}
-        className="eda-panel inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-slate-500/15"
+        className="eda-input eda-hover inline-flex h-[26px] items-center gap-1 rounded-[2px] border px-2 text-[11px] font-medium"
       >
-        <FileCode2 className="h-3.5 w-3.5" />
+        <FileCode2 className="h-3 w-3" />
         <span className="hidden sm:inline">File</span>
       </button>
       {open && (
-        <div className="eda-surface absolute right-0 mt-1 w-52 rounded-lg border p-1 shadow-xl">
+        <div className="eda-elevated absolute right-0 mt-1 w-56 rounded-[3px] border p-1 text-[11px]">
           <button
             type="button"
             onClick={() => {
               resetToDefaultLibrary();
               setOpen(false);
             }}
-            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-slate-500/15"
+            className="eda-hover flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left"
           >
-            <Sparkles className="h-3.5 w-3.5" /> New Blank Workspace
+            <Sparkles className="h-3.5 w-3.5 text-sky-400" /> New Blank Workspace
           </button>
+          <div className="my-1 h-px bg-[var(--vlsi-border)]" />
           <button
             type="button"
             onClick={() => {
               downloadBlob(serializeLibrary(library), `${library.name}.json`, 'application/json');
               setOpen(false);
             }}
-            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-slate-500/15"
+            className="eda-hover flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left"
           >
             Export Layout (.json)
           </button>
@@ -121,7 +122,7 @@ export function TopHeaderFileMenu() {
               setOpen(false);
               pushToast(`Exported ${activeCellName}.cir`, 'success');
             }}
-            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-slate-500/15"
+            className="eda-hover flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left"
           >
             Export SPICE (.cir)
           </button>
@@ -136,7 +137,7 @@ export function TopHeaderFileMenu() {
               setOpen(false);
               pushToast(`Exported ${library.name}.gds`, 'success');
             }}
-            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-slate-500/15"
+            className="eda-hover flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left"
           >
             Export GDSII (.gds)
           </button>
@@ -147,7 +148,7 @@ export function TopHeaderFileMenu() {
               if (cur) downloadBlob(exportCellToMag(cur), `${cur.name}.mag`, 'text/plain');
               setOpen(false);
             }}
-            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-slate-500/15"
+            className="eda-hover flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left"
           >
             Export Magic (.mag)
           </button>
@@ -162,12 +163,13 @@ export function TopHeaderFileMenu() {
               downloadBlob(json, `${library.name}.vlsiproj.json`, 'application/json');
               setOpen(false);
             }}
-            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left hover:bg-slate-500/15"
+            className="eda-hover flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left"
           >
             Save Unified (.vlsiproj.json)
           </button>
-          <label className="flex w-full cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 hover:bg-slate-500/15">
-            <FolderOpen className="h-3.5 w-3.5" /> Import (.gds / .json / .mag)
+          <div className="my-1 h-px bg-[var(--vlsi-border)]" />
+          <label className="eda-hover flex w-full cursor-pointer items-center gap-2 rounded-[2px] px-2 py-1">
+            <FolderOpen className="h-3.5 w-3.5 text-emerald-400" /> Import (.gds / .json / .mag)
             <input
               type="file"
               accept=".json,.mag,.gds,.gds2,.vlsiproj.json"

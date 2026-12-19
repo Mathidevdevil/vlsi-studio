@@ -156,7 +156,7 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
   const yb = primaryTrace?.values[cursorBIdx] ?? 0;
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <div className="eda-card space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap gap-1.5">
           {result.traces.map((tr, i) => {
@@ -173,10 +173,8 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
                     return next;
                   });
                 }}
-                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] ${
-                  on
-                    ? 'border-blue-500/60 bg-blue-500/15 text-blue-300'
-                    : 'border-slate-300 text-slate-500 dark:border-slate-700'
+                className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 font-mono text-[11px] ${
+                  on ? 'eda-active-chip font-medium' : 'eda-input eda-muted eda-hover'
                 }`}
               >
                 <span
@@ -197,11 +195,17 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
                 setBodeMode(e.target.value as 'db' | 'mag' | 'phase');
               }}
               aria-label="AC Bode Mode"
-              className="rounded border border-slate-300 bg-transparent px-2 py-0.5 dark:border-slate-700 dark:bg-slate-950"
+              className="eda-input rounded-[2px] border px-2 py-0.5 text-[11px]"
             >
-              <option value="db">Bode dB</option>
-              <option value="phase">Phase (deg)</option>
-              <option value="mag">Linear Mag</option>
+              <option value="db" className="bg-[var(--vlsi-surface)]">
+                Bode dB
+              </option>
+              <option value="phase" className="bg-[var(--vlsi-surface)]">
+                Phase (deg)
+              </option>
+              <option value="mag" className="bg-[var(--vlsi-surface)]">
+                Linear Mag
+              </option>
             </select>
           )}
           <button
@@ -209,7 +213,7 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
             onClick={() => {
               setLogX((v) => !v);
             }}
-            className={`rounded border px-2 py-0.5 ${logX ? 'border-blue-500 bg-blue-500/15' : 'border-slate-300 dark:border-slate-700'}`}
+            className={`rounded-[2px] border px-2 py-0.5 text-[11px] ${logX ? 'eda-active-chip font-medium' : 'eda-input eda-hover'}`}
           >
             Log X
           </button>
@@ -218,14 +222,14 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
             onClick={() => {
               setLogY((v) => !v);
             }}
-            className={`rounded border px-2 py-0.5 ${logY ? 'border-blue-500 bg-blue-500/15' : 'border-slate-300 dark:border-slate-700'}`}
+            className={`rounded-[2px] border px-2 py-0.5 text-[11px] ${logY ? 'eda-active-chip font-medium' : 'eda-input eda-hover'}`}
           >
             Log Y
           </button>
           <button
             type="button"
             onClick={exportCsv}
-            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 dark:border-slate-700"
+            className="eda-input eda-hover inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 text-[11px]"
           >
             <Download className="h-3 w-3" />
             CSV
@@ -233,7 +237,7 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
           <button
             type="button"
             onClick={exportPng}
-            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 dark:border-slate-700"
+            className="eda-input eda-hover inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 text-[11px]"
           >
             <ImageIcon className="h-3 w-3" />
             PNG
@@ -244,7 +248,7 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
       <div ref={hostRef} className="w-full overflow-hidden" />
 
       {result.xValues.length >= 2 && (
-        <div className="grid gap-2 rounded border border-slate-200 p-2 text-[11px] font-mono dark:border-slate-800 sm:grid-cols-3">
+        <div className="eda-input grid gap-2 rounded-[2px] border p-2 font-mono text-[11px] sm:grid-cols-3">
           <label className="flex items-center gap-2">
             C1:
             <input
@@ -255,7 +259,7 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
               onChange={(e) => {
                 setCursorAIdx(Number(e.target.value));
               }}
-              className="flex-1"
+              className="flex-1 accent-sky-400"
             />
             <span>
               ({xa.toExponential(2)}, {ya.toExponential(2)})
@@ -271,13 +275,13 @@ export function WaveformPlot({ result }: WaveformPlotProps) {
               onChange={(e) => {
                 setCursorBIdx(Number(e.target.value));
               }}
-              className="flex-1"
+              className="flex-1 accent-sky-400"
             />
             <span>
               ({xb.toExponential(2)}, {yb.toExponential(2)})
             </span>
           </label>
-          <div className="flex items-center justify-end gap-3 text-blue-400">
+          <div className="flex items-center justify-end gap-3 text-sky-400">
             <span>Δx = {(xb - xa).toExponential(3)}</span>
             <span>Δy = {(yb - ya).toExponential(3)}</span>
           </div>

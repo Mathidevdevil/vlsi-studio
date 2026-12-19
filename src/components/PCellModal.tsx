@@ -71,13 +71,13 @@ export function PCellModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="PCell Transistor Generator"
     >
-      <div className="eda-surface w-full max-w-md rounded-xl border p-4 text-xs shadow-2xl">
-        <div className="mb-3 flex items-center justify-between border-b border-slate-500/20 pb-2">
+      <div className="eda-elevated w-full max-w-md rounded-[3px] border p-3.5 text-xs">
+        <div className="mb-3 flex items-center justify-between border-b border-[var(--vlsi-border)] pb-2.5">
           <div className="flex items-center gap-2 font-semibold">
             <Wand2 className="h-4 w-4 text-blue-400" />
             Parametric MOSFET PCell Generator ({tech.name})
@@ -175,7 +175,7 @@ export function PCellModal() {
           <button
             type="button"
             onClick={handleGenerate}
-            className="rounded bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500"
+            className="eda-active-chip rounded-lg border px-3.5 py-1.5 font-semibold transition hover:brightness-110"
           >
             Generate &amp; Insert Instance
           </button>

@@ -330,6 +330,7 @@ export function LayoutCanvas() {
     const info = drag.mode !== 'idle' && commit ? screenToWorld(e.clientX, e.clientY) : null;
     interactionRef.current = IDLE_DRAG;
     setIsPanning(false);
+    useLayoutStore.getState().setDragDelta(null);
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -348,6 +349,7 @@ export function LayoutCanvas() {
   const onDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     interactionRef.current = IDLE_DRAG;
     setIsPanning(false);
+    useLayoutStore.getState().setDragDelta(null);
     const info = screenToWorld(e.clientX, e.clientY);
     handleCanvasDoubleClick(info, polyPointsRef.current, handleCancelDraw);
   };
@@ -379,6 +381,7 @@ export function LayoutCanvas() {
           if (interactionRef.current.mode !== 'idle') {
             interactionRef.current = IDLE_DRAG;
             setIsPanning(false);
+            useLayoutStore.getState().setDragDelta(null);
             previewRef.current = null;
             setPreview(null);
           }

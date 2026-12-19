@@ -3,8 +3,12 @@
  * Zero DOM or React dependencies.
  */
 
-import { SCHEMATIC_GRID, transformSymbolPoint } from './symbols';
+import { SCHEMATIC_GRID, getInstanceWorldPins, transformSymbolPoint } from './symbols';
 import type { CustomSymbolDef, SchematicInstance, SchematicSheet } from './types';
+
+export const SCH_MIN_ZOOM = 0.02;
+export const SCH_MAX_ZOOM = 8.0;
+export const SCH_LOD_DETAIL_ZOOM = 0.35;
 
 export interface SchematicCamera {
   readonly panX: number;
@@ -24,6 +28,14 @@ export interface SchRect {
   readonly y2: number;
 }
 
+export interface SnappedSchPin {
+  readonly x: number;
+  readonly y: number;
+  readonly instId: string;
+  readonly refDes: string;
+  readonly pinName: string;
+}
+
 export interface SampledSchPoint {
   readonly cssX: number;
   readonly cssY: number;
@@ -31,6 +43,7 @@ export interface SampledSchPoint {
   readonly rawY: number;
   readonly x: number;
   readonly y: number;
+  readonly snappedPin?: SnappedSchPin | null;
 }
 
 export interface SchHitResult {
@@ -58,7 +71,7 @@ export function schScreenToWorld(
   cssX: number,
   cssY: number,
   grid = SCHEMATIC_GRID,
-): Omit<SampledSchPoint, 'cssX' | 'cssY'> {
+): Omit<SampledSchPoint, 'cssX' | 'cssY' | 'snappedPin'> {
   const safeZoom = cam.zoom > 0 ? cam.zoom : 1;
   const rawX = (cssX - cam.panX) / safeZoom;
   const rawY = (cssY - cam.panY) / safeZoom;
@@ -70,16 +83,87 @@ export function schScreenToWorld(
   };
 }
 
+export function findNearestSchematicPin(
+  sheet: SchematicSheet | undefined,
+  customSymbols: Readonly<Record<string, CustomSymbolDef>>,
+  rawX: number,
+  rawY: number,
+  tolPx = 12,
+  zoom = 1,
+  excludeInstanceIds: ReadonlySet<string> = new Set(),
+): SnappedSchPin | null {
+  if (!sheet) return null;
+  const tolWorld = tolPx / Math.max(SCH_MIN_ZOOM, zoom);
+  let best: SnappedSchPin | null = null;
+  let bestDistSq = tolWorld * tolWorld;
+  for (const inst of sheet.instances) {
+    if (excludeInstanceIds.has(inst.id)) continue;
+    for (const pin of getInstanceWorldPins(inst, customSymbols)) {
+      const dx = rawX - pin.x;
+      const dy = rawY - pin.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= bestDistSq) {
+        bestDistSq = d2;
+        best = {
+          x: cleanZero(pin.x),
+          y: cleanZero(pin.y),
+          instId: inst.id,
+          refDes: inst.refDes,
+          pinName: pin.name,
+        };
+      }
+    }
+  }
+  return best;
+}
+
+export function snapSchematicPoint(
+  sheet: SchematicSheet | undefined,
+  customSymbols: Readonly<Record<string, CustomSymbolDef>>,
+  cam: SchematicCamera,
+  cssX: number,
+  cssY: number,
+  grid = SCHEMATIC_GRID,
+  enablePinSnap = true,
+  excludeInstanceIds: ReadonlySet<string> = new Set(),
+): SampledSchPoint {
+  const base = schScreenToWorld(cam, cssX, cssY, grid);
+  const snappedPin = enablePinSnap
+    ? findNearestSchematicPin(
+        sheet,
+        customSymbols,
+        base.rawX,
+        base.rawY,
+        12,
+        cam.zoom,
+        excludeInstanceIds,
+      )
+    : null;
+  if (snappedPin) {
+    return {
+      cssX,
+      cssY,
+      rawX: base.rawX,
+      rawY: base.rawY,
+      x: snappedPin.x,
+      y: snappedPin.y,
+      snappedPin,
+    };
+  }
+  return { cssX, cssY, ...base, snappedPin: null };
+}
+
 export function zoomSchematicCameraAt(
   cam: SchematicCamera,
   cssX: number,
   cssY: number,
   factor: number,
-  minZoom = 0.2,
-  maxZoom = 4,
+  minZoom = SCH_MIN_ZOOM,
+  maxZoom = SCH_MAX_ZOOM,
 ): SchematicCamera {
-  const nextZoom = Math.min(maxZoom, Math.max(minZoom, cam.zoom * factor));
-  const ratio = nextZoom / cam.zoom;
+  const safeCamZoom = cam.zoom > 0 ? cam.zoom : 1;
+  const nextZoom = Math.min(maxZoom, Math.max(minZoom, safeCamZoom * factor));
+  const ratio = nextZoom / safeCamZoom;
   return {
     panX: cssX - (cssX - cam.panX) * ratio,
     panY: cssY - (cssY - cam.panY) * ratio,
@@ -96,8 +180,11 @@ export function normalizeSchRect(x1: number, y1: number, x2: number, y2: number)
   };
 }
 
-export function getInstanceWorldBox(inst: SchematicInstance): SchRect {
-  const local: SchRect =
+export function getInstanceWorldBox(
+  inst: SchematicInstance,
+  customSymbols: Readonly<Record<string, CustomSymbolDef>> = {},
+): SchRect {
+  let local: SchRect =
     inst.kind === 'port'
       ? { x1: -34, y1: -16, x2: 42, y2: 16 }
       : inst.kind === 'gnd'
@@ -105,6 +192,23 @@ export function getInstanceWorldBox(inst: SchematicInstance): SchRect {
         : inst.kind === 'vdd'
           ? { x1: -16, y1: -22, x2: 16, y2: 22 }
           : { x1: -40, y1: -40, x2: 40, y2: 40 };
+
+  if (inst.kind === 'subckt') {
+    const sym = customSymbols[inst.subcktName ?? ''];
+    if (sym && sym.pins.length > 0) {
+      let lx1 = -36;
+      let ly1 = -36;
+      let lx2 = 36;
+      let ly2 = 36;
+      for (const p of sym.pins) {
+        lx1 = Math.min(lx1, p.dx - 10);
+        ly1 = Math.min(ly1, p.dy - 10);
+        lx2 = Math.max(lx2, p.dx + 10);
+        ly2 = Math.max(ly2, p.dy + 10);
+      }
+      local = { x1: lx1, y1: ly1, x2: lx2, y2: ly2 };
+    }
+  }
 
   const corners = [
     transformSymbolPoint(inst, local.x1, local.y1),
@@ -125,7 +229,10 @@ export function getInstanceWorldBox(inst: SchematicInstance): SchRect {
   return { x1: minX, y1: minY, x2: maxX, y2: maxY };
 }
 
-export function getSheetBoundingBox(sheet: SchematicSheet | undefined): SchRect | null {
+export function getSheetBoundingBox(
+  sheet: SchematicSheet | undefined,
+  customSymbols: Readonly<Record<string, CustomSymbolDef>> = {},
+): SchRect | null {
   if (
     !sheet ||
     (sheet.instances.length === 0 && sheet.wires.length === 0 && sheet.labels.length === 0)
@@ -137,7 +244,7 @@ export function getSheetBoundingBox(sheet: SchematicSheet | undefined): SchRect 
   let x2 = -Infinity;
   let y2 = -Infinity;
   for (const inst of sheet.instances) {
-    const b = getInstanceWorldBox(inst);
+    const b = getInstanceWorldBox(inst, customSymbols);
     x1 = Math.min(x1, b.x1);
     y1 = Math.min(y1, b.y1);
     x2 = Math.max(x2, b.x2);
@@ -158,20 +265,19 @@ export function getSheetBoundingBox(sheet: SchematicSheet | undefined): SchRect 
   return { x1, y1, x2, y2 };
 }
 
-export function fitSchematicCamera(
-  sheet: SchematicSheet | undefined,
+export function fitSchBoxCamera(
+  bbox: SchRect | null,
   size: SchScreenSize,
-  paddingPx = 48,
+  fillRatio = 0.92,
+  maxZoom = SCH_MAX_ZOOM,
 ): SchematicCamera {
-  const bbox = getSheetBoundingBox(sheet);
-  if (!bbox || size.width <= paddingPx * 2 || size.height <= paddingPx * 2) {
-    return { panX: 0, panY: 0, zoom: 1 };
+  if (!bbox || size.width <= 1 || size.height <= 1) {
+    return { panX: size.width / 2, panY: size.height / 2, zoom: 1 };
   }
-  const bw = Math.max(80, bbox.x2 - bbox.x1);
-  const bh = Math.max(80, bbox.y2 - bbox.y1);
-  const zoomX = (size.width - paddingPx * 2) / bw;
-  const zoomY = (size.height - paddingPx * 2) / bh;
-  const zoom = Math.max(0.2, Math.min(2, Math.min(zoomX, zoomY)));
+  const bw = Math.max(40, bbox.x2 - bbox.x1);
+  const bh = Math.max(40, bbox.y2 - bbox.y1);
+  const rawZoom = Math.min(size.width / bw, size.height / bh) * fillRatio;
+  const zoom = Math.max(SCH_MIN_ZOOM, Math.min(maxZoom, rawZoom));
   const cx = (bbox.x1 + bbox.x2) / 2;
   const cy = (bbox.y1 + bbox.y2) / 2;
   return {
@@ -179,6 +285,14 @@ export function fitSchematicCamera(
     panY: size.height / 2 - cy * zoom,
     zoom,
   };
+}
+
+export function fitSchematicCamera(
+  sheet: SchematicSheet | undefined,
+  size: SchScreenSize,
+  customSymbols: Readonly<Record<string, CustomSymbolDef>> = {},
+): SchematicCamera {
+  return fitSchBoxCamera(getSheetBoundingBox(sheet, customSymbols), size, 0.92, 2.0);
 }
 
 function pointToSegmentDistSq(
@@ -201,18 +315,18 @@ function pointToSegmentDistSq(
 
 export function hitTestSchematic(
   sheet: SchematicSheet,
-  _customSymbols: Readonly<Record<string, CustomSymbolDef>>,
+  customSymbols: Readonly<Record<string, CustomSymbolDef>>,
   rawX: number,
   rawY: number,
-  tolPx: number,
-  zoom: number,
+  tolPx = 12,
+  zoom = 1,
 ): SchHitResult | null {
-  const tol = Math.max(4, tolPx / Math.max(0.2, zoom));
+  const tol = tolPx / Math.max(SCH_MIN_ZOOM, zoom);
 
   for (let i = sheet.instances.length - 1; i >= 0; i--) {
     const inst = sheet.instances[i];
     if (!inst) continue;
-    const b = getInstanceWorldBox(inst);
+    const b = getInstanceWorldBox(inst, customSymbols);
     if (rawX >= b.x1 - tol && rawX <= b.x2 + tol && rawY >= b.y1 - tol && rawY <= b.y2 + tol) {
       return { kind: 'instance', id: inst.id };
     }

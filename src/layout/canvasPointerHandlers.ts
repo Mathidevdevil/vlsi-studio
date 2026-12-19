@@ -96,6 +96,24 @@ export function commitPolylineShape(
   }
 }
 
+export function computeLayoutDragDelta(
+  drag: DragState,
+  snappedPoint: Point,
+  polyPoints: readonly Point[],
+): Point | null {
+  const prevPolyPt = polyPoints[polyPoints.length - 1];
+  if (polyPoints.length > 0 && prevPolyPt) {
+    const nextPt = orthoSnapNextPoint(prevPolyPt, snappedPoint);
+    return { x: nextPt.x - prevPolyPt.x, y: nextPt.y - prevPolyPt.y };
+  }
+  if (drag.mode === 'idle' || drag.mode === 'panning') return null;
+  if (drag.mode === 'drawing' && drag.drawTool === 'path') {
+    const endPt = orthoSnapNextPoint(drag.startWorld, snappedPoint);
+    return { x: endPt.x - drag.startWorld.x, y: endPt.y - drag.startWorld.y };
+  }
+  return { x: snappedPoint.x - drag.startWorld.x, y: snappedPoint.y - drag.startWorld.y };
+}
+
 export function computeDragPreview(
   drag: DragState,
   sx: number,

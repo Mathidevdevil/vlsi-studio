@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { BottomConsoleDrawer } from '../components/BottomConsoleDrawer';
 import { LayoutWorkspace } from '../components/LayoutWorkspace';
 import { LvsModal } from '../components/LvsModal';
 import { PCellModal } from '../components/PCellModal';
@@ -11,6 +12,7 @@ import { StatusBar } from '../components/StatusBar';
 import { TopHeaderBar } from '../components/TopHeaderBar';
 import { getStudioTheme } from '../data/themes';
 import { computeWorkspaceTelemetry, type WorkspaceTelemetry } from '../engine/extract';
+import type { DrcViolation } from '../drc/types';
 import { runDrcCheck } from '../engine/drc';
 import { useSchematicStore } from '../schematic/schematicStore';
 import { useDesignStore } from '../store/designStore';
@@ -49,7 +51,7 @@ export function AppShell() {
   const effectiveUndo = activeTab === 'schematic' ? schUndo : undo;
   const effectiveRedo = activeTab === 'schematic' ? schRedo : redo;
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [drcCount, setDrcCount] = useState(0);
+  const [drcViolations, setDrcViolations] = useState<readonly DrcViolation[]>([]);
   const [telemetry, setTelemetry] = useState<WorkspaceTelemetry>(() =>
     computeWorkspaceTelemetry(library, activeCellName, tech, schematicProject),
   );
@@ -119,9 +121,9 @@ export function AppShell() {
     const timer = window.setTimeout(() => {
       try {
         const res = runDrcCheck(library, activeCellName, tech);
-        setDrcCount(res.violations.length);
+        setDrcViolations(res.violations);
       } catch {
-        setDrcCount(0);
+        setDrcViolations([]);
       }
     }, 350);
     return () => {
@@ -167,10 +169,12 @@ export function AppShell() {
         )}
       </main>
 
+      {!zenMode && <BottomConsoleDrawer drcViolations={drcViolations} />}
+
       <StatusBar
         mosCount={telemetry.mosCount}
         netCount={telemetry.netCount}
-        drcCount={drcCount}
+        drcCount={drcViolations.length}
         lvsStatus={telemetry.lvsStatus}
       />
 

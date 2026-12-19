@@ -75,8 +75,8 @@ export function SchematicInspector() {
   };
 
   return (
-    <aside className="flex h-full flex-col border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="grid grid-cols-3 border-b border-slate-200 text-xs font-medium dark:border-slate-800">
+    <aside className="eda-panel flex h-full flex-col border-l">
+      <div className="eda-surface grid grid-cols-3 border-b text-xs font-medium">
         {(
           [
             ['props', 'Props'],
@@ -90,10 +90,10 @@ export function SchematicInspector() {
             onClick={() => {
               setTab(id);
             }}
-            className={`py-2 transition ${
+            className={`border-b-2 py-2 text-[11px] transition ${
               tab === id
-                ? 'border-b-2 border-blue-500 text-blue-600 dark:text-blue-400'
-                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                ? 'border-[var(--vlsi-accent)] font-semibold text-[var(--vlsi-text)]'
+                : 'eda-muted border-transparent hover:text-[var(--vlsi-text)]'
             }`}
           >
             {label}
@@ -101,18 +101,18 @@ export function SchematicInspector() {
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3 text-xs">
+      <div className="min-h-0 flex-1 overflow-y-auto p-2.5 text-xs">
         <button
           type="button"
           onClick={handleSimulate}
-          className="mb-3 inline-flex w-full items-center justify-center gap-1.5 rounded bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500"
+          className="mb-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-[2px] border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-semibold text-emerald-400 hover:bg-emerald-500/25"
         >
           <Play className="h-3.5 w-3.5" />
           Simulate Schematic
         </button>
 
         {tab === 'props' && (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {selectedIds.length > 0 && sheet && (
               <button
                 type="button"
@@ -120,7 +120,7 @@ export function SchematicInspector() {
                   executeCommand(new DeleteSchItemsCmd(sheet.name, new Set(selectedIds)));
                   setSelectedIds([]);
                 }}
-                className="inline-flex items-center gap-1 rounded border border-red-500/40 px-2 py-1 text-red-400 hover:bg-red-500/10"
+                className="inline-flex items-center gap-1 rounded-[2px] border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-rose-400 hover:bg-rose-500/20"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Delete Selected ({selectedIds.length})
@@ -130,7 +130,7 @@ export function SchematicInspector() {
             {selectedInst && sheet ? (
               <div className="space-y-2">
                 <label className="block">
-                  <span className="text-slate-400">RefDes</span>
+                  <span className="eda-muted text-[11px]">RefDes</span>
                   <input
                     type="text"
                     value={selectedInst.refDes}
@@ -142,32 +142,37 @@ export function SchematicInspector() {
                         }),
                       );
                     }}
-                    className="mt-1 w-full rounded border border-slate-300 bg-transparent px-2 py-1 font-mono dark:border-slate-700"
+                    className="eda-input mt-1 w-full rounded-[2px] border px-2 py-1 font-mono"
                   />
                 </label>
 
                 {Object.entries(selectedInst.properties).map(([k, v]) => (
                   <label key={k} className="block">
-                    <span className="text-slate-400">{k}</span>
+                    <span className="eda-muted text-[11px]">{k}</span>
                     <input
                       type="text"
                       value={v}
                       onChange={(e) => {
                         updateProp(k, e.target.value);
                       }}
-                      className="mt-1 w-full rounded border border-slate-300 bg-transparent px-2 py-1 font-mono dark:border-slate-700"
+                      className="eda-input mt-1 w-full rounded-[2px] border px-2 py-1 font-mono"
                     />
                   </label>
                 ))}
               </div>
             ) : (
-              <p className="text-slate-500">Select a symbol to edit SI parameters or model.</p>
+              <p className="eda-muted">Select a symbol to edit SI parameters or model.</p>
             )}
 
             {compiled && (
               <div>
-                <div className="mb-1 font-semibold text-slate-400">Generated Subcircuit</div>
-                <pre className="max-h-48 overflow-auto rounded bg-slate-950 p-2 font-mono text-[10px] text-slate-200">
+                <div className="eda-muted mb-1 text-[10px] font-semibold uppercase tracking-wider">
+                  Generated Subcircuit
+                </div>
+                <pre
+                  style={{ backgroundColor: 'var(--vlsi-code-bg)' }}
+                  className="max-h-48 overflow-auto rounded-[2px] border border-[var(--vlsi-border)] p-2 font-mono text-[10px]"
+                >
                   {compiled.netlist.spiceText}
                 </pre>
               </div>
@@ -203,23 +208,23 @@ export function SchematicInspector() {
         {tab === 'lvs' && (
           <div className="space-y-3">
             <label className="block">
-              <span className="text-slate-400">Layout Cell</span>
+              <span className="eda-muted text-[11px]">Layout Cell</span>
               <select
                 value={lvsCell}
                 onChange={(e) => {
                   setLvsCell(e.target.value);
                 }}
-                className="mt-1 w-full rounded border border-slate-300 bg-transparent px-2 py-1 font-mono dark:border-slate-700 dark:bg-slate-950"
+                className="eda-input mt-1 w-full rounded-[2px] border px-2 py-1.5 font-mono"
               >
                 {Object.keys(library.cells).map((nm) => (
-                  <option key={nm} value={nm}>
+                  <option key={nm} value={nm} className="bg-[var(--vlsi-surface)]">
                     {nm}
                   </option>
                 ))}
               </select>
             </label>
             <label className="flex items-center justify-between">
-              <span className="text-slate-400">W/L Tolerance (%)</span>
+              <span className="eda-muted text-[11px]">W/L Tolerance (%)</span>
               <input
                 type="number"
                 min={0}
@@ -228,7 +233,7 @@ export function SchematicInspector() {
                 onChange={(e) => {
                   setWlTol(Number(e.target.value));
                 }}
-                className="w-16 rounded border border-slate-300 bg-transparent px-2 py-0.5 font-mono dark:border-slate-700"
+                className="eda-input w-16 rounded-[2px] border px-2 py-0.5 font-mono"
               />
             </label>
             <button
@@ -237,7 +242,7 @@ export function SchematicInspector() {
               onClick={() => {
                 void runLvs();
               }}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500"
+              className="eda-active-chip inline-flex w-full items-center justify-center gap-1.5 rounded-[2px] border px-3 py-1.5 font-semibold hover:brightness-110"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               {lvsRunning ? 'Comparing...' : 'Run LVS'}

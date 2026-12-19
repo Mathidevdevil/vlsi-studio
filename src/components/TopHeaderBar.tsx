@@ -7,7 +7,7 @@ import {
   Maximize2,
   Palette,
   Share2,
-  Wand2,
+  Sparkles,
   Workflow,
 } from 'lucide-react';
 import { getCellBoundingBox } from '../core/flatten';
@@ -83,14 +83,50 @@ export function TopHeaderBar() {
   };
 
   return (
-    <header className="eda-surface relative z-30 flex h-[42px] shrink-0 flex-nowrap items-center justify-between gap-2 border-b px-3 text-[12px]">
+    <header className="eda-surface relative z-30 flex h-[40px] shrink-0 flex-nowrap items-center justify-between gap-2 border-b px-2.5 text-[11.5px]">
       <div className="flex min-w-0 shrink-0 items-center gap-2">
         <div className="flex items-center gap-1.5 font-semibold tracking-tight">
-          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-sky-500/20 font-mono text-[11px] font-bold text-sky-400 ring-1 ring-sky-400/40">
-            VS
+          <div className="eda-active-chip flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] border">
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+              <rect
+                x="4"
+                y="4"
+                width="16"
+                height="16"
+                rx="1.5"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              />
+              <rect
+                x="8.5"
+                y="8.5"
+                width="7"
+                height="7"
+                rx="1"
+                fill="currentColor"
+                fillOpacity="0.28"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+              <path
+                d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
           </div>
-          <span className="hidden whitespace-nowrap sm:inline">VLSI Studio</span>
+          <div className="hidden flex-col leading-none sm:flex">
+            <span className="text-[12px] font-bold tracking-tight whitespace-nowrap">
+              VLSI Studio
+            </span>
+            <span className="eda-muted mt-0.5 font-mono text-[8.5px] tracking-wider uppercase">
+              IC CAD
+            </span>
+          </div>
         </div>
+
+        <div className="hidden h-4 w-px bg-[var(--vlsi-border)] sm:block" />
 
         <select
           aria-label="Template Cell selector"
@@ -98,7 +134,7 @@ export function TopHeaderBar() {
           onChange={(e) => {
             handleTemplateSelect(e.target.value);
           }}
-          className="eda-input h-7 max-w-[168px] truncate rounded-md border px-2 text-[11px] focus:outline-none"
+          className="eda-input h-[26px] max-w-[168px] truncate rounded-[2px] border px-1.5 text-[11px] font-medium focus:outline-none"
           title="Load built-in CMOS/Analog/Chip template"
         >
           {TEMPLATE_CATALOG.map((t) => (
@@ -110,7 +146,7 @@ export function TopHeaderBar() {
       </div>
 
       <nav
-        className="eda-input flex shrink-0 items-center gap-0.5 rounded-lg border p-0.5"
+        className="eda-input flex shrink-0 items-center gap-0.5 rounded-[3px] border p-0.5"
         aria-label="Workspace mode tabs"
       >
         {PRIMARY_TABS.map(({ id, label, icon: Icon }) => {
@@ -124,11 +160,13 @@ export function TopHeaderBar() {
               onClick={() => {
                 setActiveTab(id);
               }}
-              className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2.5 text-[11px] font-medium transition ${
-                active ? 'eda-active-chip' : 'opacity-70 hover:bg-white/[0.04] hover:opacity-100'
+              className={`inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-transparent px-2 text-[11px] font-medium ${
+                active
+                  ? 'eda-active-chip font-semibold'
+                  : 'eda-muted eda-hover hover:text-[var(--vlsi-text)]'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-3 w-3" />
               <span className="hidden md:inline">{label}</span>
             </button>
           );
@@ -145,7 +183,7 @@ export function TopHeaderBar() {
             pushToast(`Switched PDK to ${next.name} (educational)`, 'info');
           }}
           title="Active Educational PDK"
-          className="eda-input h-7 max-w-[116px] truncate rounded-md border px-2 font-mono text-[11px] focus:outline-none"
+          className="eda-input h-[26px] max-w-[114px] truncate rounded-[2px] border px-1.5 font-mono text-[11px] focus:outline-none"
         >
           {PDK_CATALOG.map((p) => (
             <option key={p.id} value={p.id}>
@@ -160,49 +198,56 @@ export function TopHeaderBar() {
             setShowPcellModal(true);
             setActiveTab('layout');
           }}
-          className="eda-active-chip inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium hover:brightness-110"
+          className="eda-active-chip inline-flex h-[26px] items-center gap-1 rounded-[2px] border px-2 text-[11px] font-semibold hover:brightness-110"
           title="Generate parameterized NMOS/PMOS PCell"
         >
-          <Wand2 className="h-3.5 w-3.5" />
+          <Sparkles className="h-3 w-3" />
           <span className="hidden lg:inline">Generate</span>
         </button>
 
         <TopHeaderFileMenu />
 
-        <button
-          type="button"
-          onClick={() => {
-            void handleShare();
-          }}
-          title="Copy shareable workspace link"
-          aria-label="Share workspace"
-          className="eda-input inline-flex h-7 w-7 items-center justify-center rounded-md border opacity-80 hover:opacity-100"
-        >
-          <Share2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="hidden h-4 w-px bg-[var(--vlsi-border)] sm:block" />
 
-        <button
-          type="button"
-          onClick={toggleZenMode}
-          title="Zen Mode (Z)"
-          aria-label="Toggle Zen Mode"
-          className="eda-input inline-flex h-7 w-7 items-center justify-center rounded-md border opacity-80 hover:opacity-100"
-        >
-          <Maximize2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="eda-input flex items-center gap-0.5 rounded-[2px] border p-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              void handleShare();
+            }}
+            title="Copy shareable workspace link"
+            aria-label="Share workspace"
+            className="eda-hover inline-flex h-5 w-5 items-center justify-center rounded-[2px]"
+          >
+            <Share2 className="h-3 w-3" />
+          </button>
 
-        <label className="inline-flex items-center gap-1" title="Studio Theme">
-          <Palette className="hidden h-3.5 w-3.5 opacity-60 sm:inline" />
+          <button
+            type="button"
+            onClick={toggleZenMode}
+            title="Zen Mode (Z)"
+            aria-label="Toggle Zen Mode"
+            className="eda-hover inline-flex h-5 w-5 items-center justify-center rounded-[2px]"
+          >
+            <Maximize2 className="h-3 w-3" />
+          </button>
+        </div>
+
+        <label
+          className="eda-input inline-flex h-[26px] items-center gap-1 rounded-[2px] border px-1.5"
+          title="Studio Theme"
+        >
+          <Palette className="hidden h-3 w-3 opacity-65 sm:inline" />
           <select
             aria-label="Studio theme switcher"
             value={studioTheme}
             onChange={(e) => {
               setStudioTheme(e.target.value as StudioThemeId);
             }}
-            className="eda-input h-7 max-w-[104px] rounded-md border px-1.5 text-[11px] focus:outline-none"
+            className="max-w-[96px] bg-transparent text-[11px] font-medium focus:outline-none"
           >
             {STUDIO_THEMES.map((t) => (
-              <option key={t.id} value={t.id}>
+              <option key={t.id} value={t.id} className="bg-[var(--vlsi-surface)]">
                 {t.name}
               </option>
             ))}
@@ -216,8 +261,10 @@ export function TopHeaderBar() {
           }}
           title="Documentation"
           aria-label="Open Docs"
-          className={`inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-white/[0.05] ${
-            activeTab === 'docs' ? 'text-sky-400' : 'opacity-65 hover:opacity-100'
+          className={`inline-flex h-[26px] w-[26px] items-center justify-center rounded-[2px] border ${
+            activeTab === 'docs'
+              ? 'eda-active-chip'
+              : 'eda-hover border-transparent opacity-70 hover:opacity-100'
           }`}
         >
           <BookOpen className="h-3.5 w-3.5" />
@@ -229,8 +276,10 @@ export function TopHeaderBar() {
           }}
           title="About & Educational Scope"
           aria-label="About VLSI Studio"
-          className={`inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-white/[0.05] ${
-            activeTab === 'about' ? 'text-sky-400' : 'opacity-65 hover:opacity-100'
+          className={`inline-flex h-[26px] w-[26px] items-center justify-center rounded-[2px] border ${
+            activeTab === 'about'
+              ? 'eda-active-chip'
+              : 'eda-hover border-transparent opacity-70 hover:opacity-100'
           }`}
         >
           <Info className="h-3.5 w-3.5" />

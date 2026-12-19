@@ -78,7 +78,7 @@ export function LayoutWorkspace() {
           {/* Minimal active-layer & exit switcher in Zen Mode */}
           {zenMode && (
             <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-2">
-              <div className="eda-surface pointer-events-auto flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] shadow-2xl backdrop-blur-md">
+              <div className="eda-surface pointer-events-auto flex items-center gap-1.5 rounded-[3px] border px-2 py-1 text-[11px]">
                 <i
                   className="inline-block h-2.5 w-2.5 rounded-[2px]"
                   style={{ backgroundColor: tech.layers[activeLayer].color }}
@@ -119,7 +119,7 @@ export function LayoutWorkspace() {
                 onClick={() => {
                   setMobileSheet((s) => (s === 'layers' ? 'none' : 'layers'));
                 }}
-                className="eda-surface inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs shadow-lg"
+                className="eda-surface inline-flex items-center gap-1 rounded-[2px] border px-2 py-1 text-xs"
               >
                 <Layers className="h-3.5 w-3.5" /> Layers
               </button>
@@ -128,7 +128,7 @@ export function LayoutWorkspace() {
                 onClick={() => {
                   setMobileSheet((s) => (s === 'inspector' ? 'none' : 'inspector'));
                 }}
-                className="eda-surface inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs shadow-lg"
+                className="eda-surface inline-flex items-center gap-1 rounded-[2px] border px-2 py-1 text-xs"
               >
                 <Sliders className="h-3.5 w-3.5" /> Inspector
               </button>
@@ -143,7 +143,7 @@ export function LayoutWorkspace() {
         )}
 
         {!zenMode && mobileSheet !== 'none' && (
-          <div className="eda-surface absolute inset-x-0 bottom-0 z-30 flex h-64 border-t shadow-2xl md:hidden">
+          <div className="eda-surface absolute inset-x-0 bottom-0 z-30 flex h-64 border-t md:hidden">
             {mobileSheet === 'layers' ? <LayerPaletteDock /> : <InspectorDock />}
           </div>
         )}

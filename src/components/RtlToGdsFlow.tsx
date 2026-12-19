@@ -127,21 +127,29 @@ export function RtlToGdsFlow() {
   };
 
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-xs">
-      {/* Guided Horizontal 5-Step Stepper */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">
+      {/* Guided Horizontal 5-Step Hardware Flow Stepper */}
+      <div className="eda-card grid grid-cols-2 gap-2 p-2 sm:grid-cols-5">
         {STEPS.map((step) => {
           const done = step.id <= activeStep && stages.drc === 'done';
           const current = step.id === activeStep;
           return (
             <div
               key={step.id}
-              className={`eda-surface flex items-center justify-between rounded-lg border px-2.5 py-2 ${
-                current ? 'border-blue-500 ring-1 ring-blue-500/40' : ''
+              className={`flex items-center justify-between rounded-[2px] border px-2 py-1.5 ${
+                done
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
+                  : current
+                    ? 'eda-active-chip font-semibold'
+                    : 'eda-input opacity-75'
               }`}
             >
               <span className="truncate font-medium">{step.title}</span>
-              {done && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
+              {done ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              ) : (
+                <span className="eda-kbd shrink-0">{step.id}</span>
+              )}
             </div>
           );
         })}
@@ -149,9 +157,9 @@ export function RtlToGdsFlow() {
 
       <div className="grid gap-3 lg:grid-cols-12">
         {/* Left Column: RTL Input + Floorplan Controls + Backend URL */}
-        <section className="eda-surface flex flex-col gap-3 rounded-xl border p-3 lg:col-span-5">
+        <section className="eda-card flex flex-col gap-3 p-3.5 lg:col-span-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold">Step 1 · Verilog RTL</span>
+            <span className="text-[12.5px] font-semibold tracking-tight">Step 1 · Verilog RTL</span>
             <select
               aria-label="Load Verilog example"
               value={exampleId}
@@ -164,11 +172,13 @@ export function RtlToGdsFlow() {
                   setErrorMsg(null);
                 }
               }}
-              className="eda-panel rounded border px-2 py-1 text-[11px]"
+              className="eda-input h-[26px] rounded-[2px] border px-2 text-[11px] font-medium"
             >
-              <option value="">Load starter snippet...</option>
+              <option value="" className="bg-[var(--vlsi-surface)]">
+                Load starter snippet...
+              </option>
               {VERILOG_EXAMPLES.map((ex) => (
-                <option key={ex.id} value={ex.id}>
+                <option key={ex.id} value={ex.id} className="bg-[var(--vlsi-surface)]">
                   {ex.name}
                 </option>
               ))}
@@ -205,7 +215,7 @@ export function RtlToGdsFlow() {
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 opacity-85">
+            <label className="eda-muted inline-flex cursor-pointer items-center gap-1.5">
               <input
                 type="checkbox"
                 checked={liveAutoRun}
@@ -215,7 +225,7 @@ export function RtlToGdsFlow() {
               />
               Auto-run when RTL changes
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 opacity-85">
+            <label className="eda-muted inline-flex cursor-pointer items-center gap-1.5">
               <input
                 type="checkbox"
                 checked={autoSyncViews}
@@ -233,14 +243,14 @@ export function RtlToGdsFlow() {
             onClick={() => {
               void runFlow();
             }}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+            className="eda-active-chip inline-flex h-8 items-center justify-center gap-1.5 rounded-[2px] border px-4 font-semibold hover:brightness-110 disabled:opacity-45"
           >
             <Play className="h-3.5 w-3.5" />
             {running ? 'Running RTL -> GDS...' : 'Run RTL to GDS Flow'}
           </button>
 
           {errorMsg && (
-            <div className="rounded border border-red-500/40 bg-red-500/10 p-2 text-red-400">
+            <div className="rounded-[2px] border border-rose-500/40 bg-rose-500/10 p-2 text-rose-400">
               {errorMsg}
             </div>
           )}
@@ -259,7 +269,7 @@ export function RtlToGdsFlow() {
           )}
 
           {pnrRes && (
-            <div className="eda-surface flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
+            <div className="eda-card flex flex-wrap items-center justify-between gap-2 p-2.5">
               <div className="font-mono text-[11px]">
                 <strong>Sign-Off Summary:</strong> HPWL ≈ {pnrRes.totalHpwlDbu} nm ·{' '}
                 {pnrRes.drc.checkedShapes} shapes · DRC {pnrRes.drc.violations.length} err · Target
@@ -269,7 +279,7 @@ export function RtlToGdsFlow() {
                 <button
                   type="button"
                   onClick={openGeneratedInLayout}
-                  className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-emerald-500/35 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-400 hover:bg-emerald-500/25"
                 >
                   <Layers className="h-3 w-3" /> Load Layout
                 </button>
@@ -280,14 +290,14 @@ export function RtlToGdsFlow() {
                     setPhysicsSubTab('stack');
                     setActiveTab('physics');
                   }}
-                  className="inline-flex items-center gap-1 rounded bg-purple-600 px-2.5 py-1 text-[11px] font-medium text-white"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-purple-500/35 bg-purple-500/15 px-2 py-1 text-[11px] font-semibold text-purple-400 hover:bg-purple-500/25"
                 >
                   <Cpu className="h-3 w-3" /> Load 3D View
                 </button>
                 <button
                   type="button"
                   onClick={exportGds}
-                  className="eda-panel inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px]"
+                  className="eda-input eda-hover inline-flex items-center gap-1 rounded-[2px] border px-2 py-1 text-[11px] font-medium"
                 >
                   <Download className="h-3 w-3" /> .GDS
                 </button>
@@ -295,9 +305,15 @@ export function RtlToGdsFlow() {
             </div>
           )}
 
-          <div className="eda-surface flex-1 rounded-xl border p-3">
-            <div className="font-semibold">OpenLane / Tier-1 Flow Stream</div>
-            <pre className="mt-2 h-60 overflow-auto rounded bg-slate-950 p-3 font-mono text-[11px] text-slate-300">
+          <div className="eda-card flex-1 p-3">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold tracking-tight">OpenLane / Tier-1 Flow Console</span>
+              <span className="eda-muted font-mono text-[10px] uppercase">Log Stream</span>
+            </div>
+            <pre
+              style={{ backgroundColor: 'var(--vlsi-code-bg)' }}
+              className="mt-2 h-60 overflow-auto rounded-[2px] border border-[var(--vlsi-border)] p-2.5 font-mono text-[11px] leading-relaxed"
+            >
               {logs.length > 0
                 ? logs.join('\n')
                 : 'Enter Verilog RTL or pick a snippet, set floorplan parameters, and run the 5-step RTL-to-GDS flow.'}

@@ -157,7 +157,7 @@ export function InspectorDock() {
                 onChange={(e) => {
                   setNewCellName(e.target.value);
                 }}
-                className="eda-surface min-w-0 flex-1 rounded border px-2 py-1 font-mono text-[11px]"
+                className="eda-input min-w-0 flex-1 rounded-[2px] border px-2 py-1 font-mono text-[11px]"
               />
               <button
                 type="button"
@@ -166,19 +166,19 @@ export function InspectorDock() {
                   createCell(newCellName);
                   setNewCellName('');
                 }}
-                className="rounded bg-blue-600 px-2 py-1 text-white"
+                className="eda-active-chip rounded-[2px] border px-2 py-1 hover:brightness-110"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
             </div>
             <div className="space-y-1">
-              <div className="text-[10px] font-semibold uppercase opacity-65">
+              <div className="eda-muted text-[10px] font-semibold uppercase tracking-wider">
                 Instances ({cell.instances.length})
               </div>
               {cell.instances.map((inst) => (
                 <div
                   key={inst.id}
-                  className="eda-surface flex items-center justify-between rounded border px-2 py-1 font-mono text-[11px]"
+                  className="eda-card flex items-center justify-between px-2.5 py-1.5 font-mono text-[11px]"
                 >
                   <span className="truncate">
                     {inst.id} : {inst.cellName}
@@ -190,18 +190,20 @@ export function InspectorDock() {
                       pushHierarchy({ cellName: cell.name, instanceId: inst.id });
                       setActiveCell(inst.cellName);
                     }}
-                    className="text-[10px] text-blue-400 hover:underline"
+                    className="text-[10px] font-semibold text-sky-400 hover:underline"
                   >
                     Descend
                   </button>
                 </div>
               ))}
               {cell.instances.length === 0 && (
-                <div className="text-[11px] opacity-60">No subcell instances in {cell.name}.</div>
+                <div className="eda-muted text-[11px]">No subcell instances in {cell.name}.</div>
               )}
             </div>
-            <div className="space-y-1 border-t border-slate-500/20 pt-2">
-              <div className="text-[10px] font-semibold uppercase opacity-65">Library Cells</div>
+            <div className="space-y-1 border-t border-[var(--vlsi-border)] pt-2.5">
+              <div className="eda-muted text-[10px] font-semibold uppercase tracking-wider">
+                Library Cells
+              </div>
               {Object.keys(library.cells).map((cname) => (
                 <div
                   key={cname}

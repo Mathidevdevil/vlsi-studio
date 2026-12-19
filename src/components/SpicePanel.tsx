@@ -51,45 +51,47 @@ export function SpicePanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="eda-surface flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="eda-surface flex flex-wrap items-center justify-between gap-2 border-b px-2.5 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             onClick={loadFromLayout}
-            className="eda-panel inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-slate-500/15"
+            className="eda-input eda-hover inline-flex h-[26px] items-center gap-1.5 rounded-[2px] border px-2 text-[11px] font-medium"
           >
             <Layers className="h-3 w-3 text-emerald-400" /> From Layout
           </button>
           <button
             type="button"
             onClick={loadFromSchematic}
-            className="eda-panel inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-slate-500/15"
+            className="eda-input eda-hover inline-flex h-[26px] items-center gap-1.5 rounded-[2px] border px-2 text-[11px] font-medium"
           >
             <Share2 className="h-3 w-3 text-sky-400" /> From Schematic
           </button>
-          <div className="mx-1 h-4 w-px bg-slate-500/30" />
-          {(['tran', 'dc', 'ac', 'noise'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => {
-                applyPreset(mode);
-              }}
-              className="rounded border border-slate-500/30 px-2 py-0.5 font-mono text-[10px] hover:bg-blue-600/20"
-            >
-              .{mode.toUpperCase()}
-            </button>
-          ))}
+          <div className="mx-1 h-4 w-px bg-[var(--vlsi-border)]" />
+          <div className="eda-input flex items-center gap-0.5 rounded-[2px] border p-0.5">
+            {(['tran', 'dc', 'ac', 'noise'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  applyPreset(mode);
+                }}
+                className="eda-hover rounded-[2px] px-2 py-0.5 font-mono text-[10px] font-medium"
+              >
+                .{mode.toUpperCase()}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={handleDownloadCir}
-            className="inline-flex items-center gap-1 rounded border border-slate-500/30 px-2 py-0.5 text-[10px] hover:bg-slate-500/15"
+            className="eda-input eda-hover inline-flex h-[26px] items-center gap-1 rounded-[2px] border px-2 text-[10px] font-medium"
           >
             <Download className="h-3 w-3" /> .CIR
           </button>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300">
+        <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-400">
           <Info className="h-3 w-3 shrink-0" />
           <span>
             Preview analytical solver active — connect{' '}

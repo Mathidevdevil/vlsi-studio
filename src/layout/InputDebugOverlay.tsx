@@ -8,7 +8,7 @@ export function InputDebugOverlay() {
   return (
     <div
       data-testid="input-debug-overlay"
-      className="pointer-events-none absolute bottom-2 left-12 rounded-md border border-slate-700/80 bg-slate-950/90 px-2.5 py-1.5 font-mono text-[10px] leading-tight text-slate-200 shadow-lg"
+      className="eda-panel pointer-events-none absolute bottom-2 left-10 rounded-[2px] border px-2 py-1 font-mono text-[10px] leading-tight"
     >
       <div>
         raw client: ({inputDebugInfo.rawClientX}, {inputDebugInfo.rawClientY}) | canvas: (

@@ -44,13 +44,13 @@ export function SimulateView() {
   };
 
   return (
-    <div className="grid h-full grid-cols-1 gap-4 p-4 lg:grid-cols-12">
+    <div className="grid h-full grid-cols-1 gap-3.5 overflow-y-auto p-3.5 lg:grid-cols-12">
       {/* Left: Netlist Editor */}
-      <section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 lg:col-span-5">
+      <section className="eda-card flex flex-col gap-3 p-3.5 lg:col-span-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-blue-500" />
-            <h2 className="text-sm font-semibold">SPICE Netlist</h2>
+            <Activity className="h-4 w-4 text-sky-400" />
+            <h2 className="text-[13px] font-semibold tracking-tight">SPICE Netlist</h2>
           </div>
 
           <select
@@ -60,13 +60,13 @@ export function SimulateView() {
               const ex = SPICE_EXAMPLES.find((item) => item.id === e.target.value);
               if (ex) setNetlist(ex.netlist);
             }}
-            className="rounded border border-slate-300 bg-transparent px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+            className="eda-input h-7 rounded-lg border px-2 text-[11px] font-medium"
           >
-            <option value="" disabled>
+            <option value="" disabled className="bg-[var(--vlsi-surface)]">
               Load example...
             </option>
             {SPICE_EXAMPLES.map((ex) => (
-              <option key={ex.id} value={ex.id}>
+              <option key={ex.id} value={ex.id} className="bg-[var(--vlsi-surface)]">
                 {ex.name}
               </option>
             ))}
@@ -78,7 +78,7 @@ export function SimulateView() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <label className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
+          <label className="eda-muted inline-flex cursor-pointer items-center gap-2">
             <input
               type="checkbox"
               checked={shortChannel}
@@ -94,7 +94,7 @@ export function SimulateView() {
             onClick={() => {
               void handleRun();
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+            className="eda-active-chip inline-flex items-center gap-1.5 rounded-xl border px-4 py-1.5 font-semibold transition hover:brightness-110 disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" />
             {running ? 'Simulating...' : 'Run Simulation'}
@@ -114,44 +114,46 @@ export function SimulateView() {
       </section>
 
       {/* Right: Waveforms, .OP, .MEAS */}
-      <section className="flex flex-col gap-4 lg:col-span-7">
+      <section className="flex flex-col gap-3.5 lg:col-span-7">
         {result ? (
           <>
             <WaveformPlot result={result} />
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-slate-900">
-                <h3 className="font-semibold">Operating Point (.op) · {result.elapsedMs} ms</h3>
+            <div className="grid gap-3.5 md:grid-cols-2">
+              <div className="eda-card p-3.5 text-xs">
+                <h3 className="font-semibold tracking-tight">
+                  Operating Point (.op) · {result.elapsedMs} ms
+                </h3>
                 {result.integratedNoiseVrms !== undefined && (
                   <div className="mt-1 font-mono text-amber-400">
                     Integrated Output Noise = {result.integratedNoiseVrms.toExponential(4)} Vrms
                   </div>
                 )}
-                <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-[11px]">
+                <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[11px]">
                   {Object.entries(result.opVoltages).map(([node, v]) => (
                     <div
                       key={node}
-                      className="flex justify-between rounded bg-slate-100 px-2 py-1 dark:bg-slate-800/60"
+                      className="eda-input flex justify-between rounded-lg border px-2 py-1"
                     >
-                      <span>V({node})</span>
+                      <span className="eda-muted">V({node})</span>
                       <span>{v.toFixed(4)} V</span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-slate-900">
-                <h3 className="font-semibold">Measurements (.meas)</h3>
+              <div className="eda-card p-3.5 text-xs">
+                <h3 className="font-semibold tracking-tight">Measurements (.meas)</h3>
                 {result.measurements.length === 0 ? (
-                  <p className="mt-2 text-slate-500">No .meas statements in netlist.</p>
+                  <p className="eda-muted mt-2">No .meas statements in netlist.</p>
                 ) : (
-                  <ul className="mt-2 space-y-1 font-mono text-[11px]">
+                  <ul className="mt-2 space-y-1.5 font-mono text-[11px]">
                     {result.measurements.map((m) => (
                       <li
                         key={m.name}
-                        className="flex justify-between rounded bg-slate-100 px-2 py-1 dark:bg-slate-800/60"
+                        className="eda-input flex justify-between rounded-lg border px-2 py-1"
                       >
-                        <span>{m.name}</span>
+                        <span className="eda-muted">{m.name}</span>
                         <span>{m.value !== null ? m.value.toExponential(4) : m.detail}</span>
                       </li>
                     ))}
@@ -161,9 +163,9 @@ export function SimulateView() {
             </div>
           </>
         ) : (
-          <div className="flex h-full min-h-[300px] items-center justify-center rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">
+          <div className="eda-card eda-muted flex h-full min-h-[300px] items-center justify-center border-dashed p-8 text-center text-sm">
             Select an example circuit or paste an extracted SPICE netlist, then click{' '}
-            <strong className="mx-1">Run Simulation</strong>.
+            <strong className="mx-1 text-[var(--vlsi-text)]">Run Simulation</strong>.
           </div>
         )}
       </section>

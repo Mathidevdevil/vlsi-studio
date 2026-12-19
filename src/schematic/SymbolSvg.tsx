@@ -4,11 +4,19 @@ import type { CustomSymbolDef, SchematicInstance } from './types';
 interface SymbolSvgProps {
   readonly inst: SchematicInstance;
   readonly selected: boolean;
+  readonly hovered?: boolean;
+  readonly showDetail?: boolean;
   readonly customSymbols: Readonly<Record<string, CustomSymbolDef>>;
 }
 
-export function SymbolSvg({ inst, selected, customSymbols }: SymbolSvgProps) {
-  const stroke = selected ? '#38bdf8' : '#e2e8f0';
+export function SymbolSvg({
+  inst,
+  selected,
+  hovered = false,
+  showDetail = true,
+  customSymbols,
+}: SymbolSvgProps) {
+  const stroke = selected ? '#38bdf8' : hovered ? '#7dd3fc' : '#e2e8f0';
   const pins = getInstanceWorldPins(
     { ...inst, x: 0, y: 0, rotation: 0, mirrorX: false },
     customSymbols,
@@ -117,11 +125,10 @@ export function SymbolSvg({ inst, selected, customSymbols }: SymbolSvgProps) {
         </g>
       )}
 
-      {pins.map((p) => (
-        <circle key={p.name} cx={p.x} cy={p.y} r={3} fill="#fbbf24" />
-      ))}
+      {showDetail &&
+        pins.map((p) => <circle key={p.name} cx={p.x} cy={p.y} r={3} fill="#fbbf24" />)}
 
-      {inst.kind !== 'gnd' && inst.kind !== 'vdd' && inst.kind !== 'port' && (
+      {showDetail && inst.kind !== 'gnd' && inst.kind !== 'vdd' && inst.kind !== 'port' && (
         <text x={-34} y={-26} fill="#94a3b8" fontSize={10} className="font-mono">
           {inst.refDes}
         </text>

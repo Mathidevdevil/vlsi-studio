@@ -266,17 +266,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-20"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-700 bg-white shadow-2xl dark:bg-slate-900"
+        className="eda-elevated w-full max-w-lg overflow-hidden rounded-[3px] border"
         onClick={(e) => {
           e.stopPropagation();
         }}
       >
-        <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2.5 dark:border-slate-800">
-          <Search className="h-4 w-4 text-slate-400" />
+        <div className="eda-surface flex items-center gap-2.5 border-b px-3.5 py-2.5">
+          <Search className="h-4 w-4 text-sky-400" />
           <input
             ref={inputRef}
             type="text"
@@ -305,15 +305,15 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="rounded p-1 text-slate-400 hover:bg-slate-800"
+            className="eda-hover eda-muted rounded-md p-1 transition"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <ul className="max-h-72 overflow-y-auto py-1 text-xs" role="listbox">
+        <ul className="max-h-72 overflow-y-auto py-1.5 text-xs" role="listbox">
           {filtered.length === 0 && (
-            <li className="px-4 py-6 text-center text-slate-400">No matching commands</li>
+            <li className="eda-muted px-4 py-6 text-center">No matching commands</li>
           )}
           {filtered.map((item, idx) => (
             <li key={item.id}>
@@ -327,35 +327,21 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 onClick={() => {
                   execSelected(idx);
                 }}
-                className={`flex w-full items-center justify-between px-3 py-2 text-left ${
-                  idx === cursor
-                    ? 'bg-blue-600 text-white'
-                    : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                className={`mx-1.5 flex w-[calc(100%-0.75rem)] items-center justify-between rounded-[2px] border border-transparent px-2.5 py-1.5 text-left ${
+                  idx === cursor ? 'eda-active-chip font-medium' : 'eda-hover'
                 }`}
               >
                 <span className="flex items-center gap-2">
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                      idx === cursor
-                        ? 'bg-blue-700 text-blue-100'
-                        : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                    }`}
-                  >
-                    {item.category}
-                  </span>
+                  <span className="eda-kbd uppercase">{item.category}</span>
                   <span>{item.label}</span>
                 </span>
-                {item.shortcut && (
-                  <kbd className="rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] opacity-80">
-                    {item.shortcut}
-                  </kbd>
-                )}
+                {item.shortcut && <kbd className="eda-kbd">{item.shortcut}</kbd>}
               </button>
             </li>
           ))}
         </ul>
 
-        <div className="flex items-center justify-between border-t border-slate-200 px-3 py-1.5 text-[10px] text-slate-400 dark:border-slate-800">
+        <div className="eda-surface eda-muted flex items-center justify-between border-t px-3.5 py-2 text-[10px]">
           <span className="inline-flex items-center gap-1">
             <Command className="h-3 w-3" /> Ctrl+K to open anywhere
           </span>

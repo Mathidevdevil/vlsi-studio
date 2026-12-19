@@ -28,13 +28,13 @@ export function LvsModal({ result, mosCount, netCount }: LvsModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="LVS Comparison Report"
     >
-      <div className="eda-surface w-full max-w-lg rounded-xl border p-4 text-xs shadow-2xl">
-        <div className="mb-3 flex items-center justify-between border-b border-slate-500/20 pb-2">
+      <div className="eda-elevated w-full max-w-lg rounded-[3px] border p-3.5 text-xs">
+        <div className="mb-3 flex items-center justify-between border-b border-[var(--vlsi-border)] pb-2.5">
           <div className="flex items-center gap-2 font-semibold">
             {result?.status === 'MATCH' ? (
               <CheckCircle2 className="h-4 w-4 text-emerald-400" />
@@ -62,7 +62,7 @@ export function LvsModal({ result, mosCount, netCount }: LvsModalProps) {
         ) : (
           <div className="space-y-3">
             <div
-              className={`rounded-lg border p-3 font-medium ${
+              className={`rounded-[2px] border p-2.5 font-medium ${
                 result.status === 'MATCH'
                   ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
                   : 'border-amber-500/40 bg-amber-500/10 text-amber-300'

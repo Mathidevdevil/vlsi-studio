@@ -56,13 +56,17 @@ export function DocsView() {
   const setTutorialOpen = useToastStore((s) => s.setTutorialOpen);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+      <div className="eda-card flex flex-wrap items-center justify-between gap-3 p-5">
         <div className="flex items-center gap-3">
-          <BookOpen className="h-6 w-6 text-blue-500" />
+          <div className="eda-active-chip flex h-9 w-9 items-center justify-center rounded-xl border">
+            <BookOpen className="h-5 w-5" />
+          </div>
           <div>
-            <h1 className="text-lg font-bold">VLSI Studio Documentation &amp; Scope</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h1 className="text-lg font-bold tracking-tight">
+              VLSI Studio Documentation &amp; Scope
+            </h1>
+            <p className="eda-muted text-xs">
               Complete feature inventory, keyboard shortcuts, and honest engineering limits.
             </p>
           </div>
@@ -72,37 +76,32 @@ export function DocsView() {
           onClick={() => {
             setTutorialOpen(true);
           }}
-          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+          className="eda-active-chip rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition hover:brightness-110"
         >
           Launch Guided Tutorial
         </button>
       </div>
 
-      <section className="grid gap-4 md:grid-cols-2">
+      <section className="grid gap-3.5 md:grid-cols-2">
         {IMPLEMENTED_FEATURES.map((f) => (
-          <div
-            key={f.title}
-            className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-          >
+          <div key={f.title} className="eda-card p-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
               <h2>{f.title}</h2>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              {f.detail}
-            </p>
+            <p className="eda-muted mt-1.5 text-xs leading-relaxed">{f.detail}</p>
           </div>
         ))}
       </section>
 
-      <section className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5">
+      <section className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-5">
         <div className="flex items-start gap-2.5">
-          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
           <div>
-            <h2 className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+            <h2 className="text-sm font-semibold text-amber-400">
               Known Limitations (No Signoff Claims)
             </h2>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-700 dark:text-slate-300">
+            <ul className="eda-muted mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed">
               {LIMITATIONS.map((lim) => (
                 <li key={lim}>{lim}</li>
               ))}
@@ -111,12 +110,12 @@ export function DocsView() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-800 dark:bg-slate-900">
+      <section className="eda-card p-4 text-xs">
         <div className="flex items-center gap-2 font-semibold">
-          <Info className="h-4 w-4 text-blue-500" />
+          <Info className="h-4 w-4 text-sky-400" />
           <h2>Quick Shortcuts</h2>
         </div>
-        <div className="mt-2 grid gap-2 font-mono text-[11px] sm:grid-cols-3">
+        <div className="eda-muted mt-2.5 grid gap-2 font-mono text-[11px] sm:grid-cols-3">
           <div>Ctrl+K — Command Palette</div>
           <div>Ctrl+Z / Ctrl+Y — Undo / Redo</div>
           <div>S/D/W/O/E/C/L/P/R/M — Layout Tools</div>
